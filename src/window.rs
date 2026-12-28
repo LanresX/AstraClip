@@ -1,0 +1,250 @@
+use crate::app::App;
+use std::{cell::RefCell, env, fs, path::PathBuf, sync::mpsc};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    Win32::{
+        Foundation::*,
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
+    },
+    core::{HSTRING, Interface, PCWSTR, PWSTR, w},
+};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+thread_local! {
+ static CONTROLLER:RefCell<Option<ICoreWebView2Controller>>=const{RefCell::new(None)};
+}
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(hwnd: HWND, attr: u32, value: *const i32, size: u32) -> i32;
+}
+pub fn error(msg: &str) {
+    unsafe {
+        MessageBoxW(None, &HSTRING::from(msg), w!("AstraClip"), MB_ICONERROR);
+    }
+}
+unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_SIZE => {
+                CONTROLLER.with(|v| {
+                    if let Some(c) = v.borrow().as_ref() {
+                        let visible = wp.0 != SIZE_MINIMIZED as usize;
+                        let _ = c.SetIsVisible(visible);
+                        if visible {
+                            let mut r = RECT::default();
+                            let _ = GetClientRect(hwnd, &mut r);
+                            let _ = c.SetBounds(r);
+                        }
+                    }
+                });
+                LRESULT(0)
+            }
+            WM_GETMINMAXINFO => {
+                let info = &mut *(lp.0 as *mut MINMAXINFO);
+                info.ptMinTrackSize = POINT { x: 790, y: 580 };
+                LRESULT(0)
+            }
+            WM_DPICHANGED => {
+                let r = &*(lp.0 as *const RECT);
+                let _ = SetWindowPos(
+                    hwnd,
+                    None,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_NOZORDER,
+                );
+                LRESULT(0)
+            }
+            WM_CLOSE => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+}
+fn controller(hwnd: HWND, cache: HSTRING) -> Result<ICoreWebView2Controller> {
+    let (tx, rx) = mpsc::channel();
+    CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
+        Box::new(move |cb| unsafe {
+            CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &cache, None, &cb)
+                .map_err(webview2_com::Error::WindowsError)
+        }),
+        Box::new(move |status, env| {
+            let _ = tx.send(
+                status.and_then(|_| env.ok_or_else(|| windows::core::Error::from(E_POINTER))),
+            );
+            Ok(())
+        }),
+    )?;
+    let env = rx.recv()??;
+    let (tx, rx) = mpsc::channel();
+    CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
+        Box::new(move |cb| unsafe {
+            env.CreateCoreWebView2Controller(hwnd, &cb)
+                .map_err(webview2_com::Error::WindowsError)
+        }),
+        Box::new(move |status, controller| {
+            let _ = tx.send(
+                status
+                    .and_then(|_| controller.ok_or_else(|| windows::core::Error::from(E_POINTER))),
+            );
+            Ok(())
+        }),
+    )?;
+    Ok(rx.recv()??)
+}
+pub fn run() -> Result<()> {
+    unsafe {
+        windows::Win32::System::Ole::OleInitialize(None)?;
+        if let Ok(hwnd) = FindWindowW(w!("AstraClipMain"), None) {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+            let _ = SetForegroundWindow(hwnd);
+            return Ok(());
+        }
+        let base =
+            PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("Нет LOCALAPPDATA")?).join("AstraClip");
+        let folder = CoTaskMemPWSTR::from(SHGetKnownFolderPath(
+            &FOLDERID_Videos,
+            KF_FLAG_DEFAULT,
+            None,
+        )?);
+        let clips = PathBuf::from(folder.to_string()).join("AstraClip");
+        fs::create_dir_all(&base)?;
+        fs::create_dir_all(&clips)?;
+        let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+        let wc = WNDCLASSW {
+            hInstance: instance,
+            hIcon: LoadIconW(Some(instance), PCWSTR(1 as _)).unwrap_or_default(),
+            lpfnWndProc: Some(procedure),
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            lpszClassName: w!("AstraClipMain"),
+            ..Default::default()
+        };
+        RegisterClassW(&wc);
+        let scale = GetDpiForSystem() as i32;
+        let sw = GetSystemMetrics(SM_CXSCREEN);
+        let sh = GetSystemMetrics(SM_CYSCREEN);
+        let width = (1160 * scale / 96).min(sw - 40);
+        let height = (820 * scale / 96).min(sh - 70);
+        let hwnd = CreateWindowExW(
+            Default::default(),
+            wc.lpszClassName,
+            w!("AstraClip"),
+            WS_OVERLAPPEDWINDOW,
+            (sw - width) / 2,
+            (sh - height) / 2 - 14,
+            width,
+            height,
+            None,
+            None,
+            Some(instance),
+            None,
+        )?;
+        DwmSetWindowAttribute(hwnd, 20, &1, 4);
+        let mut app = App::new(hwnd, base.clone(), clips);
+        let feedback = crate::feedback::SaveFeedback::new(instance);
+        app.media.prepare()?;
+        let ctl = controller(hwnd, HSTRING::from(base.join("webview").as_os_str()))?;
+        let web = ctl.CoreWebView2()?;
+        let settings = web.Settings()?;
+        settings.SetAreDefaultContextMenusEnabled(false)?;
+        settings.SetAreDevToolsEnabled(false)?;
+        settings.SetIsZoomControlEnabled(false)?;
+        if let Ok(c) = ctl.cast::<ICoreWebView2Controller4>() {
+            c.SetAllowExternalDrop(false)?
+        }
+        web.cast::<ICoreWebView2_3>()?.SetVirtualHostNameToFolderMapping(
+            w!("preview.astra.invalid"),
+            &HSTRING::from(app.media.cache.as_os_str()),
+            COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
+        )?;
+        web.cast::<ICoreWebView2_3>()?
+            .SetVirtualHostNameToFolderMapping(
+                w!("clips.astra.invalid"),
+                &HSTRING::from(app.clips.as_os_str()),
+                COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
+            )?;
+        let (tx, rx) = mpsc::channel();
+        let mut token = 0;
+        web.add_WebMessageReceived(
+            &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    let mut p = PWSTR::null();
+                    args.WebMessageAsJson(&mut p)?;
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(
+                        &CoTaskMemPWSTR::from(p).to_string(),
+                    ) {
+                        let _ = tx.send(v);
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let mut first = true;
+        web.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    let mut p = PWSTR::null();
+                    args.Uri(&mut p)?;
+                    let uri = CoTaskMemPWSTR::from(p).to_string();
+                    if first && (uri == "about:blank" || uri.starts_with("data:text/html")) {
+                        first = false;
+                    } else {
+                        args.SetCancel(true)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        CONTROLLER.with(|v| v.replace(Some(ctl.clone())));
+        let mut rect = RECT::default();
+        GetClientRect(hwnd, &mut rect)?;
+        ctl.SetBounds(rect)?;
+        ctl.SetIsVisible(true)?;
+        let html = include_str!("../ui/index.html")
+            .replace("/*STYLE*/", include_str!("../ui/style.css"))
+            .replace("/*SCRIPT*/", include_str!("../ui/app.js"));
+        web.NavigateToString(&HSTRING::from(html))?;
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        SetTimer(Some(hwnd), 1, 180, None);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.hwnd == hwnd && msg.message == WM_HOTKEY && msg.wParam.0 == crate::hotkey::SAVE_ID {
+                app.on_hotkey(msg.time, None);
+            } else if msg.hwnd == hwnd && msg.message == WM_INPUT {
+                app.on_hotkey(msg.time, Some(msg.lParam));
+                DispatchMessageW(&msg);
+            } else if msg.hwnd == hwnd && msg.message == WM_TIMER {
+                app.poll();
+                if let Some((sound, target)) = app.take_saved_feedback() {
+                    feedback.show(sound, target);
+                }
+            } else if msg.hwnd == hwnd && msg.message == WM_CLOSE && app.busy() {
+                app.handle(serde_json::json!({"cmd":"wait"}));
+            } else {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            for v in rx.try_iter() {
+                app.handle(v);
+            }
+            while let Some(reply)=app.media_reply() {
+                let _ = web.PostWebMessageAsJson(&HSTRING::from(reply.to_string()));
+            }
+            if app.dirty {
+                let _ = web.PostWebMessageAsJson(&HSTRING::from(app.snapshot()));
+            }
+        }
+        app.stop();
+        CONTROLLER.with(|v| v.replace(None));
+        ctl.Close()?;
+        let _=app.media.prepare();
+        DestroyWindow(hwnd)?;
+    }
+    Ok(())
+}

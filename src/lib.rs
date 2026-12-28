@@ -1,0 +1,116 @@
+#![windows_subsystem = "windows"]
+mod app;
+mod audio;
+mod engine;
+mod feedback;
+mod hotkey;
+mod media;
+mod model;
+mod window;
+use model::*;
+use std::{
+    env, fs,
+    io::Write,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{Child, Command, Stdio},
+};
+
+fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool) -> Result<Child, String> {
+    let bin = obs_bin();
+    if !bin.join("obs.dll").is_file() {
+        return Err("Установите OBS Studio 32.x или укажите папку в ASTRACLIP_OBS".into());
+    }
+    let stage = base.join("runtime");
+    let launch = || -> std::io::Result<Child> {
+        fs::create_dir_all(&stage)?;
+        fs::create_dir_all(clips)?;
+        // libobs searches for its helpers relative to the host EXE, not obs.dll.
+        for name in [
+            "obs-ffmpeg-mux.exe",
+            "obs-amf-test.exe",
+            "obs-qsv-test.exe",
+            "obs-nvenc-test.exe",
+        ] {
+            if bin.join(name).exists() {
+                fs::copy(bin.join(name), stage.join(name))?;
+            }
+        }
+        let worker = stage.join("AstraEngine.exe");
+        fs::copy(env::current_exe()?, &worker)?;
+        let path = format!("{};{}", bin.display(), env::var("PATH").unwrap_or_default());
+        Command::new(worker)
+            .current_dir(&bin)
+            .env("PATH", path)
+            .env("ASTRACLIP_HOST_PID", std::process::id().to_string())
+            .arg(if demo { "--demo" } else { "--engine" })
+            .arg(serde_json::to_string(c)?)
+            .arg(clips)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .stdout(fs::File::create(base.join("engine.log"))?)
+            .creation_flags(0x08000000)
+            .spawn()
+    };
+    launch().map_err(|e| e.to_string())
+}
+pub fn run() {
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        );
+    }
+    let args: Vec<_> = env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("--engine" | "--demo") if args.len() == 4 => {
+            let _com = unsafe {
+                windows::Win32::System::Com::CoInitializeEx(
+                    None,
+                    windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+                )
+            };
+            let result=serde_json::from_str(&args[2]).map_err(|e|e.to_string()).and_then(|c|engine::run(&c, Path::new(&args[3]),args[1]=="--demo"));
+if let Err(e)=result{
+eprintln!("ASTRA error {e}");
+std::process::exit(1)
+}
+}Some("--self-test") => {
+            use std::io::{BufRead, BufReader};
+            let base = env::current_dir().unwrap().join("astra-test");
+            let c = Config {
+                encoder: args.get(2).cloned().unwrap_or("auto".into()),
+                seconds: 5,
+                ..Default::default()
+            };
+            let mut child = spawn_engine(&base, &base, &c, true).unwrap();
+            let mut log = fs::File::create(base.join("test.log")).unwrap();
+            let mut saved = false;
+            for line in BufReader::new(child.stderr.take().unwrap())
+                .lines()
+                .map_while(Result::ok)
+            {
+                writeln!(log, "{line}").unwrap();
+                if line.starts_with("ASTRA ready") {
+                    std::thread::sleep(std::time::Duration::from_secs(7));
+                    let _ = child.stdin.as_mut().unwrap().write_all(b"save\n");
+                }
+                if line.starts_with("ASTRA saved ") {
+                    saved = true;
+                }
+                if saved || line == "ASTRA timeout" {
+                    let _ = child.stdin.as_mut().unwrap().write_all(b"stop\n");
+                }
+            }
+            let status = child.wait().unwrap();
+            writeln!(log, "{status}").unwrap();
+            if !saved || !status.success() {
+                std::process::exit(1)
+            }
+        }
+        _ => {
+            if let Err(e) = window::run() {
+                window::error(&e.to_string())
+            }
+        }
+    }
+}

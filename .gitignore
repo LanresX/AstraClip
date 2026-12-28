@@ -1,0 +1,7 @@
+/target/
+/.cargo-cache/
+/.work/
+/astra-test/
+/AstraClip.exe
+/tools/ffmpeg.exe
+/dist/
