@@ -91,6 +91,8 @@ std::process::exit(1)
             let mut child = spawn_engine(&base, &base, &c, true, "en").unwrap();
             let mut log = fs::File::create(base.join("test.log")).unwrap();
             let mut saved = false;
+            let mut rec_count = 0u32;
+            let mut rec_failed = false;
             for line in BufReader::new(child.stderr.take().unwrap())
                 .lines()
                 .map_while(Result::ok)
@@ -98,18 +100,37 @@ std::process::exit(1)
                 writeln!(log, "{line}").unwrap();
                 if line.starts_with("ASTRA ready") {
                     std::thread::sleep(std::time::Duration::from_secs(7));
-                    let _ = child.stdin.as_mut().unwrap().write_all(b"save\n");
+                    let _ = child.stdin.as_mut().unwrap().write_all(b"rec_start\n");
+                }
+                if line.starts_with("ASTRA rec_started ") {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    if rec_count == 0 {
+                        let _ = child.stdin.as_mut().unwrap().write_all(b"save\n");
+                    } else {
+                        let _ = child.stdin.as_mut().unwrap().write_all(b"rec_stop\n");
+                    }
                 }
                 if line.starts_with("ASTRA saved ") {
                     saved = true;
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    let _ = child.stdin.as_mut().unwrap().write_all(b"rec_stop\n");
                 }
-                if saved || line == "ASTRA timeout" {
+                if line.starts_with("ASTRA rec_saved ") {
+                    rec_count += 1;
+                    if rec_count == 1 {
+                        let _ = child.stdin.as_mut().unwrap().write_all(b"rec_start\n");
+                    } else {
+                        let _ = child.stdin.as_mut().unwrap().write_all(b"stop\n");
+                    }
+                }
+                if line.starts_with("ASTRA rec_error ") || line == "ASTRA timeout" {
+                    rec_failed = line.starts_with("ASTRA rec_error ");
                     let _ = child.stdin.as_mut().unwrap().write_all(b"stop\n");
                 }
             }
             let status = child.wait().unwrap();
             writeln!(log, "{status}").unwrap();
-            if !saved || !status.success() {
+            if !saved || rec_count < 2 || rec_failed || !status.success() {
                 std::process::exit(1)
             }
         }

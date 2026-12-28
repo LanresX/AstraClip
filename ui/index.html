@@ -28,6 +28,7 @@
   <section id="capture" data-ta="captureAria" aria-label="Запись">
     <div class="captureStatus"><b id="light"></b><strong id="headline" role="status">Подключение…</strong></div>
     <button id="save" class="primary" data-ta="saveClipAria" aria-label="Сохранить клип" disabled>Сохранить <kbd>F8</kbd></button>
+    <button id="record" class="plain" data-ta="recordStartAria" aria-label="Начать запись" disabled>Записать <kbd>F9</kbd></button>
   </section>
 </aside>
 <main>
@@ -77,6 +78,9 @@
           <label><span data-t="saveKey">Клавиша сохранения</span><select id="key"></select></label>
           <label><span data-t="addCombo">Добавить Ctrl + Shift</span><input type="checkbox" id="key_combo"></label>
           <p id="shortcutStatus" class="fieldHelp"></p>
+          <label><span data-t="recKey">Клавиша записи видео (MKV)</span><select id="rec_key"></select></label>
+          <label><span data-t="recAddCombo">Ctrl + Shift для записи</span><input type="checkbox" id="rec_key_combo"></label>
+          <p id="recShortcutStatus" class="fieldHelp"></p>
         </div>
       </section>
       <section class="settingsSection" id="audioSettings" aria-labelledby="audioTitle">

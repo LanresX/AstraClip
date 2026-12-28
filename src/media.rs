@@ -184,6 +184,21 @@ fn export(preview:&Path, source:&Path, en:bool) -> Result<String,String> {
     Err(tr(en, "Не удалось подобрать имя файла", "Could not choose an output filename").into())
 }
 
+fn resolve_tracks(raw: &[String], overrides: Option<&[Value]>) -> Vec<Value> {
+    raw.iter().enumerate()
+        .map(|(index, name)| {
+            let resolved = overrides
+                .and_then(|arr| arr.get(index))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(name.as_str());
+            (index, resolved)
+        })
+        .filter(|(_, name)| !name.starts_with(crate::audio::EMPTY_TRACK_PREFIX))
+        .map(|(index, name)| json!({"index":index,"name":name}))
+        .collect()
+}
+
 struct Worker {
     cache:PathBuf,
     clips:PathBuf,
@@ -231,10 +246,7 @@ impl Worker {
         }
         let muted:Vec<usize>=serde_json::from_value(request["muted"].clone()).map_err(|e|e.to_string())?;
         if info.tracks.len()>crate::audio::MIXES{return Err(tr(en, "Слишком много аудиодорожек", "Too many audio tracks").into())}
-        let tracks: Vec<_> = info.tracks.iter().enumerate()
-            .filter(|(_, name)| !name.starts_with(crate::audio::EMPTY_TRACK_PREFIX))
-            .map(|(index, name)| json!({"index":index,"name":name}))
-            .collect();
+        let tracks = resolve_tracks(&info.tracks, request["trackNames"].as_array().map(Vec::as_slice));
         let enabled: Vec<_> = tracks.iter().filter_map(|track| {
             let index = track["index"].as_u64()? as usize;
             (!muted.contains(&index)).then_some(index)
@@ -311,5 +323,23 @@ mod tests{
         assert_eq!(info.tracks,["Игра.exe","Микрофон"]);
         let untitled=parse_info("Duration: 00:00:05.00\nStream #0:1: Audio: aac", true);
         assert_eq!(untitled.tracks,["Track 1"]);
+    }
+    #[test]
+    fn track_names_override_reveals_mid_recording_apps(){
+        let raw = vec![
+            "Discord.exe".to_owned(),
+            format!("{}1", crate::audio::EMPTY_TRACK_PREFIX),
+            format!("{}2", crate::audio::EMPTY_TRACK_PREFIX),
+        ];
+        let overrides = vec![
+            json!("Discord.exe"),
+            json!("Spotify.exe"),
+            json!(format!("{}2", crate::audio::EMPTY_TRACK_PREFIX)),
+        ];
+        let tracks = resolve_tracks(&raw, Some(&overrides));
+        assert_eq!(tracks, vec![
+            json!({"index": 0, "name": "Discord.exe"}),
+            json!({"index": 1, "name": "Spotify.exe"}),
+        ]);
     }
 }

@@ -32,6 +32,8 @@ ru:{
   langAria:'Язык интерфейса',
   captureAria:'Запись',
   saveClipAria:'Сохранить клип',
+  recordStartAria:'Начать запись видео',
+  recordStopAria:'Остановить и сохранить запись',
   retryAria:'Повторить запуск записи',
   close:'Закрыть',
   searchPlaceholder:'Поиск по имени или дате',
@@ -69,6 +71,9 @@ ru:{
   quickDurAria:'Готовые варианты длительности',
   saveKey:'Клавиша сохранения',
   addCombo:'Добавить Ctrl + Shift',
+  recKey:'Клавиша записи видео (MKV)',
+  recAddCombo:'Ctrl + Shift для записи',
+  hotkeyConflict:'Клавиши сохранения и записи должны различаться.',
   appAudio:'Звук приложений',
   audioAuto:'Отдельные дорожки (авто)',
   audioSystem:'Весь системный звук',
@@ -118,6 +123,11 @@ ru:{
   statusStopped:'Запись остановлена',
   saveLabel:'Сохранить',
   savingLabel:'Сохранение…',
+  recordLabel:'Записать',
+  recStartingLabel:'Запуск…',
+  recStoppingLabel:'Сохранение…',
+  recStopResetHint:'Остановите запись перед изменением настроек.',
+  recBadge:'Запись',
   retryLabel:'Повторить',
   hotkeySharedTitle:'Другая программа тоже получает {key}',
   hotkeyUnavailableTitle:'Выберите другую клавишу в настройках',
@@ -159,6 +169,8 @@ en:{
   langAria:'Interface language',
   captureAria:'Recording',
   saveClipAria:'Save clip',
+  recordStartAria:'Start video recording',
+  recordStopAria:'Stop and save recording',
   retryAria:'Retry starting recording',
   close:'Close',
   searchPlaceholder:'Search by name or date',
@@ -196,6 +208,9 @@ en:{
   quickDurAria:'Duration presets',
   saveKey:'Save hotkey',
   addCombo:'Add Ctrl + Shift',
+  recKey:'Record hotkey (MKV)',
+  recAddCombo:'Ctrl + Shift for recording',
+  hotkeyConflict:'Save and record hotkeys must be different.',
   appAudio:'App audio',
   audioAuto:'Separate tracks (auto)',
   audioSystem:'All system audio',
@@ -245,6 +260,11 @@ en:{
   statusStopped:'Recording stopped',
   saveLabel:'Save',
   savingLabel:'Saving…',
+  recordLabel:'Record',
+  recStartingLabel:'Starting…',
+  recStoppingLabel:'Saving…',
+  recStopResetHint:'Stop recording before changing settings.',
+  recBadge:'REC',
   retryLabel:'Retry',
   hotkeySharedTitle:'Another app also receives {key}',
   hotkeyUnavailableTitle:'Choose another key in Settings',
@@ -327,9 +347,12 @@ function refreshSettingsLabels(){
 const send=(cmd,data={})=>window.chrome.webview.postMessage({cmd,...data})
 const time=n=>Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0')
 const keyLabel=c=>(c.key_combo?'Ctrl+Shift+':'')+'F'+c.key
+const recKeyLabel=c=>(c.rec_key_combo?'Ctrl+Shift+':'')+'F'+c.rec_key
 const duration=s=>s%60?t('secUnit',{n:s}):t('minUnit',{n:s/60})
 const date=f=>new Date(f.time).toLocaleString(I18N[lang].locale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const title=f=>f.name.startsWith('Astra_')?date(f):f.name.replace(/\.[^.]+$/,'')
+const isRec=f=>f.name.startsWith('AstraRec_')
+const isAutoName=f=>f.name.startsWith('Astra_')||isRec(f)
+const title=f=>isAutoName(f)?date(f):f.name.replace(/\.[^.]+$/,'')
 function dayLabel(timestamp){
  const day=new Date(timestamp)
  const now=new Date()
@@ -339,10 +362,43 @@ function dayLabel(timestamp){
 }
 const mkv=f=>/\.mkv$/i.test(f.name)
 const url=f=>'https://clips.astra.invalid/'+encodeURIComponent(f.name)
-let state,filter=false,reverse=false,playing,toastTimer,lastGrid
-const defaults={container:"mkv",seconds:30,fps:60,height:1080,mbps:16,key:8,key_combo:false,display:'primary',method:0,encoder:'auto',mic:false,cursor:true,save_sound:true}
+let state,filter=false,reverse=false,playing,toastTimer,lastGrid,recTimer=null,recStartedAt=0
+const defaults={container:"mkv",seconds:30,fps:60,height:1080,mbps:16,key:8,key_combo:false,rec_key:9,rec_key_combo:false,display:'primary',method:0,encoder:'auto',mic:false,cursor:true,save_sound:true}
 let pickedApps=[]
 
+function syncRecButton(){
+ if(!state)return
+ const s=state,c=s.config,shortcut=recKeyLabel(c),btn=$('record')
+ btn.hidden=!s.active
+ btn.classList.toggle('combo',!!c.rec_key_combo)
+ btn.classList.toggle('recording',!!s.recording&&!s.recStopping)
+ btn.classList.toggle('plain',!s.recording||!!s.recStopping)
+ btn.title=s.recHotkey==='shared'?t('hotkeySharedTitle',{key:shortcut}):s.recHotkey==='unavailable'?t('hotkeyUnavailableTitle'):shortcut
+ btn.setAttribute('aria-label',t(s.recording?'recordStopAria':'recordStartAria'))
+ btn.disabled=!!s.recStarting||!!s.recStopping||!s.ready
+ if(s.recStopping){
+   btn.textContent=t('recStoppingLabel')
+ }else if(s.recStarting){
+   btn.textContent=t('recStartingLabel')
+ }else if(s.recording){
+   const elapsed=Math.max(0,Math.floor((Date.now()-recStartedAt)/1000))
+   btn.innerHTML='<span class="recLabel"><b class="recDot"></b>'+time(elapsed)+'</span><kbd>'+shortcut+'</kbd>'
+ }else{
+   btn.innerHTML='<span class="recLabel">'+t('recordLabel')+'</span><kbd>'+shortcut+'</kbd>'
+ }
+}
+function updateRecTimer(s){
+ if(s.recording&&!s.recStopping){
+   const baseMs=(s.recSeconds||0)*1000
+   if(!recTimer){
+     recStartedAt=Date.now()-baseMs
+     recTimer=setInterval(syncRecButton,1000)
+   }
+ }else if(recTimer){
+   clearInterval(recTimer)
+   recTimer=null
+ }
+}
 function update(s){
  const langChanged=(s.lang||'ru')!==lang
  state=s
@@ -365,16 +421,20 @@ function update(s){
  }
  $('light').className=s.ready?'live':''
  $('headline').textContent=t(s.ready?'statusRecording':s.active?'statusStarting':'statusStopped')
- $('apply').disabled=s.saving
- const shortcut=keyLabel(c)
+ const recBusy=!!s.recording||!!s.recStarting||!!s.recStopping
+ $('apply').disabled=s.saving||recBusy
+ const shortcut=keyLabel(c),recShortcut=recKeyLabel(c)
  $('save').classList.toggle('combo',c.key_combo)
  $('save').innerHTML=s.active?(s.saving?t('savingLabel'):t('saveLabel')+' <kbd>'+shortcut+'</kbd>'):t('retryLabel')
  $('save').setAttribute('aria-label',t(s.active?'saveClipAria':'retryAria'))
  $('save').title=s.hotkey==='shared'?t('hotkeySharedTitle',{key:shortcut}):s.hotkey==='unavailable'?t('hotkeyUnavailableTitle'):shortcut
  $('shortcutStatus').textContent=s.hotkey==='unavailable'?t('hotkeyUnavailable',{key:shortcut}):s.hotkey==='shared'?t('hotkeyShared',{key:shortcut}):''
+ $('recShortcutStatus').textContent=s.recHotkey==='unavailable'?t('hotkeyUnavailable',{key:recShortcut}):s.recHotkey==='shared'?t('hotkeyShared',{key:recShortcut}):''
  $('save').disabled=s.saving||(s.active&&!s.ready)
+ updateRecTimer(s)
+ syncRecButton()
  $('folder').title=s.folder
- $('hint').textContent=s.active?t('resetHint'):''
+ $('hint').textContent=recBusy?t('recStopResetHint'):s.active?t('resetHint'):''
  if(playing)paintLike()
  render(langChanged)
 }
@@ -470,7 +530,13 @@ function render(force=false){
  star.setAttribute('aria-label',t('favorite'))
  star.setAttribute('aria-pressed',String(f.star))
  star.onclick=()=>send('star',{name:f.name})
- el.querySelector('strong').textContent=f.name.startsWith('Astra_')?dateTime.format(f.time):title(f)
+ el.querySelector('strong').textContent=isAutoName(f)?dateTime.format(f.time):title(f)
+ if(isRec(f)){
+   const badge=document.createElement('span')
+   badge.className='recBadge'
+   badge.textContent=t('recBadge')
+   el.querySelector('.meta').append(badge)
+ }
  row.append(el)
  observer.observe(thumb)
  }
@@ -605,6 +671,7 @@ $('refresh').onclick=()=>{lastGrid=null;send('refresh')}
 $('folder').onclick=()=>send('folder')
 $('dismiss').onclick=()=>send('dismiss')
 $('save').onclick=()=>send(state.active?'save':'start')
+$('record').onclick=()=>send('rec_toggle')
 $('langRu').onclick=()=>send('lang',{lang:'ru'})
 $('langEn').onclick=()=>send('lang',{lang:'en'})
 document.onvisibilitychange=()=>{if(!document.hidden)next();else $('movie').pause()}
@@ -617,7 +684,7 @@ function page(settings){
  window.scrollTo(0,0)
  if(settings&&state)populate(state.config)
 }
-for(let k=1;k<=11;k++)$('key').add(new Option('F'+k,k))
+for(let k=1;k<=11;k++){$('key').add(new Option('F'+k,k));$('rec_key').add(new Option('F'+k,k))}
 for(const o of $('height').options)if(o.value!=='0'){o.value=o.text;o.text+='p'}
 for(const n of [15,30,60,120,300]){
  const b=document.createElement('button');b.type='button';b.textContent=duration(n);b.value=n
@@ -737,6 +804,12 @@ $('options').onsubmit=e=>{
  for(const [key,v] of Object.entries(defaults)){
  const el=$(key)
  config[key]=typeof v==='boolean'?el.checked:typeof v==='number'?+el.value:el.value
+ }
+ if(config.key===config.rec_key&&config.key_combo===config.rec_key_combo){
+   $('recShortcutStatus').textContent=t('hotkeyConflict')
+   $('recShortcutStatus').scrollIntoView({block:'nearest'})
+   $('rec_key').focus()
+   return
  }
  send('config',{config});page(false)
 }

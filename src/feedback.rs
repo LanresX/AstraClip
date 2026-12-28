@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use windows::{
     Win32::{
         Foundation::*,
@@ -10,12 +10,21 @@ use windows::{
     core::{PCWSTR, w},
 };
 
-const WIDTH: i32 = 188;
+const WIDTH: i32 = 216;
 const HEIGHT: i32 = 48;
 const HIDE_TIMER: usize = 1;
 const VISIBLE_MS: u32 = 2400;
 static SAVE_SOUND: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/saved.wav"));
 static USE_EN: AtomicBool = AtomicBool::new(false);
+static KIND: AtomicU8 = AtomicU8::new(0);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FeedbackKind {
+    ClipSaved = 0,
+    RecStarted = 1,
+    RecSaved = 2,
+}
 
 pub struct SaveFeedback {
     window: HWND,
@@ -44,8 +53,9 @@ impl SaveFeedback {
         }
     }
 
-    pub fn show(&self, sound: bool, target: HWND, en: bool) {
+    pub fn show(&self, kind: FeedbackKind, sound: bool, target: HWND, en: bool) {
         USE_EN.store(en, Ordering::Release);
+        KIND.store(kind as u8, Ordering::Release);
         unsafe {
             let foreground = if IsWindow(Some(target)).as_bool() { target } else { GetForegroundWindow() };
             if sound {
@@ -191,13 +201,26 @@ fn draw(hwnd: HWND, dc: HDC) {
         let _ = DeleteObject(HGDIOBJ(edge.0));
         let _ = DeleteObject(HGDIOBJ(background.0));
 
-        let pen = CreatePen(PS_SOLID, scale(2).max(1), rgb(156, 234, 198));
-        let previous_pen = SelectObject(dc, HGDIOBJ(pen.0));
-        let _ = MoveToEx(dc, scale(16), scale(24), None);
-        let _ = LineTo(dc, scale(21), scale(29));
-        let _ = LineTo(dc, scale(30), scale(19));
-        SelectObject(dc, previous_pen);
-        let _ = DeleteObject(HGDIOBJ(pen.0));
+        let kind = KIND.load(Ordering::Acquire);
+        if kind == FeedbackKind::RecStarted as u8 {
+            let brush = CreateSolidBrush(rgb(240, 108, 108));
+            let pen = CreatePen(PS_SOLID, 1, rgb(240, 108, 108));
+            let old_brush = SelectObject(dc, HGDIOBJ(brush.0));
+            let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
+            let _ = Ellipse(dc, scale(17), scale(18), scale(29), scale(30));
+            SelectObject(dc, old_pen);
+            SelectObject(dc, old_brush);
+            let _ = DeleteObject(HGDIOBJ(pen.0));
+            let _ = DeleteObject(HGDIOBJ(brush.0));
+        } else {
+            let pen = CreatePen(PS_SOLID, scale(2).max(1), rgb(156, 234, 198));
+            let previous_pen = SelectObject(dc, HGDIOBJ(pen.0));
+            let _ = MoveToEx(dc, scale(16), scale(24), None);
+            let _ = LineTo(dc, scale(21), scale(29));
+            let _ = LineTo(dc, scale(30), scale(19));
+            SelectObject(dc, previous_pen);
+            let _ = DeleteObject(HGDIOBJ(pen.0));
+        }
 
         SetBkMode(dc, TRANSPARENT);
         let mut row = RECT {
@@ -209,7 +232,12 @@ fn draw(hwnd: HWND, dc: HDC) {
         );
         let previous_font = SelectObject(dc, HGDIOBJ(font.0));
         SetTextColor(dc, rgb(240, 242, 243));
-        let label = crate::model::tr(USE_EN.load(Ordering::Acquire), "Клип сохранён", "Clip saved");
+        let en = USE_EN.load(Ordering::Acquire);
+        let label = match kind {
+            1 => crate::model::tr(en, "Запись началась", "Recording started"),
+            2 => crate::model::tr(en, "Запись сохранена", "Recording saved"),
+            _ => crate::model::tr(en, "Клип сохранён", "Clip saved"),
+        };
         let mut title: Vec<u16> = label.encode_utf16().collect();
         DrawTextW(dc, &mut title, &mut row, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         SelectObject(dc, previous_font);

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     io::BufRead,
-    path::Path,
+    path::{Path, PathBuf},
     ptr::null_mut as nil,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -95,8 +95,10 @@ api! {
  obs_output_get_audio_encoder(Ptr,usize)->Ptr;
  obs_encoder_set_name(Ptr,Str);
  obs_output_start(Ptr)->bool;
+ obs_output_stop(Ptr);
  obs_output_active(Ptr)->bool;
  obs_output_get_total_frames(Ptr)->i32;
+ obs_output_get_last_error(Ptr)->Str;
  obs_output_force_stop(Ptr);
  obs_output_release(Ptr);
  obs_output_get_proc_handler(Ptr)->Ptr;
@@ -105,13 +107,44 @@ api! {
  proc_handler_call(Ptr,Str,*mut CallData)->bool;
 }
 static SAVED: AtomicBool = AtomicBool::new(false);
+static REC_STOPPED: AtomicBool = AtomicBool::new(false);
 struct AudioSlot {
     name: String,
     source: Ptr,
     last_connected: Instant,
 }
+struct Recording {
+    out: Ptr,
+    path: PathBuf,
+    name: String,
+    tracks: Vec<String>,
+    stopping: Option<Instant>,
+}
 extern "C" fn saved(_: Ptr, _: Ptr) {
     SAVED.store(true, Ordering::Release)
+}
+extern "C" fn rec_stopped(_: Ptr, _: Ptr) {
+    REC_STOPPED.store(true, Ordering::Release)
+}
+fn next_recording_path(dir: &Path) -> (PathBuf, String) {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let stem = format!(
+        "AstraRec_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+    );
+    let name = format!("{stem}.mkv");
+    let path = dir.join(&name);
+    if !path.exists() {
+        return (path, name);
+    }
+    for n in 2..1000 {
+        let candidate = format!("{stem}_{n}.mkv");
+        let path = dir.join(&candidate);
+        if !path.exists() {
+            return (path, candidate);
+        }
+    }
+    (dir.join(format!("{stem}_extra.mkv")), format!("{stem}_extra.mkv"))
 }
 fn cs(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -154,7 +187,8 @@ impl Obs {
     }
     fn assign_audio_slots(
         &self, output: Ptr, slots: &mut [Option<AudioSlot>], first_track: usize, retained: Duration,
-    ) -> Result<bool, windows::core::Error> {
+        pin_used: bool, rename_encoders: bool,
+    ) -> Result<(bool, Vec<(usize, String)>), windows::core::Error> {
         let now = Instant::now();
         for slot in slots.iter_mut().flatten() {
             if self.connected(slot.source) {
@@ -162,29 +196,39 @@ impl Obs {
             }
         }
         let mut overflow = false;
+        let mut assigned = Vec::new();
         for name in audio::playing_applications()? {
             if slots.iter().flatten().any(|slot| slot.name.eq_ignore_ascii_case(&name)) {
                 continue;
             }
             let free = slots.iter().position(|slot| slot.is_none())
-                .or_else(|| slots.iter().position(|slot| slot.as_ref()
-                    .is_some_and(|s| now.duration_since(s.last_connected) > retained)));
+                .or_else(|| {
+                    if pin_used {
+                        None
+                    } else {
+                        slots.iter().position(|slot| slot.as_ref()
+                            .is_some_and(|s| now.duration_since(s.last_connected) > retained))
+                    }
+                });
             let Some(index) = free else {
                 overflow = true;
                 continue;
             };
             let Ok(source) = self.source("wasapi_process_output_capture", &name, audio::app_settings(&name))
             else { continue };
+            let track = first_track + index;
             unsafe {
-                let track = first_track + index;
-                (self.obs_encoder_set_name)((self.obs_output_get_audio_encoder)(output, track), cs(&name).as_ptr());
+                if rename_encoders {
+                    (self.obs_encoder_set_name)((self.obs_output_get_audio_encoder)(output, track), cs(&name).as_ptr());
+                }
                 (self.obs_source_set_audio_mixers)(source, 1 << track);
                 (self.obs_set_output_source)(2 + index as u32, source);
                 (self.obs_source_release)(source);
             }
+            assigned.push((track, name.clone()));
             slots[index] = Some(AudioSlot { name, source, last_connected: now });
         }
-        Ok(overflow)
+        Ok((overflow, assigned))
     }
     // The plugin reports an established process-loopback client even during silence.
     fn connected(&self, source: Ptr) -> bool {
@@ -400,17 +444,24 @@ impl Obs {
             check(ve, tr(en, "Ошибка создания H.264", "Could not create H.264 encoder"))?;
             (self.obs_encoder_set_video)(ve, (self.obs_get_video)());
             (self.obs_output_set_video_encoder)(out, ve);
-            (self.obs_encoder_release)(ve);
+            let mut aes = Vec::with_capacity(tracks.len());
             for (index, label) in tracks.iter().enumerate() {
                 let audio = self.data(json!({"bitrate":160}));
                 let ae = (self.obs_audio_encoder_create)(
                     c"ffmpeg_aac".as_ptr(), cs(label).as_ptr(), audio, index, nil(),
                 );
                 (self.obs_data_release)(audio);
-                check(ae, tr(en, "Ошибка создания AAC", "Could not create AAC encoder"))?;
+                if ae.is_null() {
+                    for prev in aes {
+                        (self.obs_encoder_release)(prev);
+                    }
+                    (self.obs_encoder_release)(ve);
+                    (self.obs_output_release)(out);
+                    return Err(tr(en, "Ошибка создания AAC", "Could not create AAC encoder").into());
+                }
                 (self.obs_encoder_set_audio)(ae, (self.obs_get_audio)());
                 (self.obs_output_set_audio_encoder)(out, ae, index);
-                (self.obs_encoder_release)(ae);
+                aes.push(ae);
             }
             (self.signal_handler_connect)(
                 (self.obs_output_get_signal_handler)(out),
@@ -420,7 +471,7 @@ impl Obs {
             );
             let result = if (self.obs_output_start)(out) {
                 let automatic = auto.then_some((first_auto_track, Duration::from_secs((c.seconds + 3).into())));
-                self.control(out, &sources, &apps, &format!("{title} · {w}×{h}"), automatic, en)
+                self.control(out, dir, ve, &aes, &sources, &apps, &format!("{title} · {w}×{h}"), automatic, tracks, en)
             } else {
                 Err(if en {
                     format!("{title} failed to start. Lower the resolution or choose another encoder.")
@@ -432,12 +483,95 @@ impl Obs {
                 (self.obs_output_force_stop)(out);
             }
             (self.obs_output_release)(out);
+            for ae in aes {
+                (self.obs_encoder_release)(ae);
+            }
+            (self.obs_encoder_release)(ve);
 
             result
         }
     }
-    fn control(&self, out: Ptr, sources: &[Ptr], apps: &[(&str, Ptr)], title: &str,
-        automatic: Option<(usize, Duration)>, en: bool) -> Result<(), String> {
+    fn last_error(&self, output: Ptr, fallback: &str) -> String {
+        unsafe {
+            let ptr = (self.obs_output_get_last_error)(output);
+            if ptr.is_null() {
+                return fallback.to_owned();
+            }
+            let text = CStr::from_ptr(ptr).to_string_lossy().trim().to_owned();
+            if text.is_empty() { fallback.to_owned() } else { text }
+        }
+    }
+    fn start_recording(&self, dir: &Path, ve: Ptr, aes: &[Ptr], tracks: Vec<String>, en: bool) -> Result<Recording, String> {
+        let (path, name) = next_recording_path(dir);
+        unsafe {
+            REC_STOPPED.store(false, Ordering::Release);
+            let settings = self.data(json!({"path": path}));
+            let rec_out = (self.obs_output_create)(
+                c"ffmpeg_muxer".as_ptr(),
+                c"Record".as_ptr(),
+                settings,
+                nil(),
+            );
+            (self.obs_data_release)(settings);
+            check(rec_out, tr(en, "Не удалось создать запись MKV", "Could not create MKV recording output"))?;
+            (self.obs_output_set_video_encoder)(rec_out, ve);
+            for (index, &ae) in aes.iter().enumerate() {
+                (self.obs_output_set_audio_encoder)(rec_out, ae, index);
+            }
+            (self.signal_handler_connect)(
+                (self.obs_output_get_signal_handler)(rec_out),
+                c"stop".as_ptr(),
+                rec_stopped,
+                nil(),
+            );
+            if !(self.obs_output_start)(rec_out) {
+                let err = self.last_error(
+                    rec_out,
+                    tr(en, "Не удалось начать запись MKV", "Could not start MKV recording"),
+                );
+                (self.obs_output_release)(rec_out);
+                return Err(err);
+            }
+            event(&format!("rec_started {}", json!(name)));
+            Ok(Recording { out: rec_out, path, name, tracks, stopping: None })
+        }
+    }
+    fn finish_recording(&self, r: Recording, en: bool) {
+        unsafe {
+            if r.stopping.is_none() && (self.obs_output_active)(r.out) {
+                (self.obs_output_stop)(r.out);
+            }
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while !REC_STOPPED.swap(false, Ordering::AcqRel)
+                && (self.obs_output_active)(r.out)
+                && Instant::now() < deadline
+            {
+                thread::sleep(Duration::from_millis(40));
+            }
+            if (self.obs_output_active)(r.out) {
+                (self.obs_output_force_stop)(r.out);
+            }
+            self.report_recording(r, en);
+        }
+    }
+    fn report_recording(&self, r: Recording, en: bool) {
+        let ok = r.path.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
+        if ok {
+            event(&format!("rec_saved {}", json!({"name": r.name, "tracks": r.tracks})));
+        } else {
+            let err = self.last_error(
+                r.out,
+                tr(en, "Запись не сохранилась. Проверьте свободное место.", "Recording was not saved. Check free disk space."),
+            );
+            event(&format!("rec_error {}", json!(err)));
+        }
+        unsafe {
+            (self.obs_output_release)(r.out);
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn control(&self, out: Ptr, dir: &Path, ve: Ptr, aes: &[Ptr], sources: &[Ptr], apps: &[(&str, Ptr)], title: &str,
+        automatic: Option<(usize, Duration)>, mut track_names: Vec<String>, en: bool) -> Result<(), String> {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -455,25 +589,55 @@ impl Obs {
         }
         let mut overflow = false;
         let mut mux_pending = false;
+        let mut names_dirty = false;
+        let mut save_tracks: Vec<String> = Vec::new();
         let mut saving: Option<Instant> = None;
+        let mut rec: Option<Recording> = None;
         let mut ready = false;
         let mut missing: Option<Instant> = None;
-        loop {
+        let outcome = loop {
             unsafe {
                 if !(self.obs_output_active)(out) {
-                    return Err(tr(en, "Кодировщик остановился", "Encoder stopped").into());
+                    break Err(tr(en, "Кодировщик остановился", "Encoder stopped").into());
+                }
+                if names_dirty && !mux_pending && rec.is_none() {
+                    for (track, name) in track_names.iter().enumerate() {
+                        (self.obs_encoder_set_name)(
+                            (self.obs_output_get_audio_encoder)(out, track),
+                            cs(name).as_ptr(),
+                        );
+                    }
+                    names_dirty = false;
                 }
                 if Instant::now() >= next_check && (!apps.is_empty() || automatic.is_some()) {
                     next_check = Instant::now() + Duration::from_millis(800);
-                    // The muxer reads encoder names when opening the file.
-                    if let Some((first, retained)) = automatic && !mux_pending {
-                        match self.assign_audio_slots(out, &mut slots, first, retained) {
-                            Ok(full) if overflow != full => {
-                                overflow = full;
-                                event(&format!("audio_limit {full}"));
+                    // Keep adding newly audible apps even during an active recording.
+                    // Defer obs_encoder_set_name while any muxer is active/opening to avoid races;
+                    // track titles assigned mid-recording are reported in rec_saved/saved metadata.
+                    if let Some((first, retained)) = automatic {
+                        let pin_used = rec.is_some();
+                        let rename_now = !mux_pending && rec.is_none();
+                        match self.assign_audio_slots(out, &mut slots, first, retained, pin_used, rename_now) {
+                            Ok((full, assigned)) => {
+                                for (track, name) in assigned {
+                                    if let Some(slot) = track_names.get_mut(track) {
+                                        *slot = name.clone();
+                                    }
+                                    if let Some(active) = rec.as_mut()
+                                        && let Some(slot) = active.tracks.get_mut(track)
+                                    {
+                                        *slot = name;
+                                    }
+                                    if !rename_now {
+                                        names_dirty = true;
+                                    }
+                                }
+                                if overflow != full {
+                                    overflow = full;
+                                    event(&format!("audio_limit {full}"));
+                                }
                             }
                             Err(e) => eprintln!("Audio session enumeration: {e}"),
-                            _ => {}
                         }
                     }
                     let current: Vec<_> = apps.iter()
@@ -488,7 +652,7 @@ impl Obs {
                 let visible = sources.iter().all(|s| (self.obs_source_get_width)(*s) > 0);
                 if ready && !visible {
                     if missing.get_or_insert_with(Instant::now).elapsed().as_secs() > 12 {
-                        return Err(
+                        break Err(
                             tr(en, "Захват экрана прервался. Проверьте подключение монитора.", "Screen capture stopped. Check your monitor connection.")
                                 .into(),
                         );
@@ -501,21 +665,35 @@ impl Obs {
                         ready = true;
                         event(&format!("ready {title}"));
                     } else if start.elapsed().as_secs() > 12 {
-                        return Err(tr(en, "Нет кадров. Смените метод захвата или проверьте доступ к экрану.", "No frames captured. Switch capture method or check screen access.").into());
+                        break Err(tr(en, "Нет кадров. Смените метод захвата или проверьте доступ к экрану.", "No frames captured. Switch capture method or check screen access.").into());
                     }
                 }
                 if SAVED.swap(false, Ordering::AcqRel) {
                     mux_pending = false;
                     saving = None;
                     if let Some(name) = self.saved_clip(out) {
-                        event(&format!("saved {}", json!(name)));
+                        event(&format!("saved {}", json!({"name": name, "tracks": save_tracks})));
                     } else {
                         event("timeout");
                     }
+                    save_tracks.clear();
                 }
                 if saving.is_some_and(|s| s.elapsed().as_secs() > 30) {
                     saving = None;
                     event("timeout")
+                }
+                if REC_STOPPED.swap(false, Ordering::AcqRel)
+                    && let Some(finished) = rec.take()
+                {
+                    self.report_recording(finished, en);
+                }
+                if rec.as_ref().is_some_and(|r| r.stopping.is_some_and(|t| t.elapsed().as_secs() > 15))
+                    && let Some(finished) = rec.take()
+                {
+                    if (self.obs_output_active)(finished.out) {
+                        (self.obs_output_force_stop)(finished.out);
+                    }
+                    self.report_recording(finished, en);
                 }
                 match rx.recv_timeout(Duration::from_millis(200)) {
                     Ok(cmd) if cmd == "save" && ready && saving.is_none() => {
@@ -526,18 +704,35 @@ impl Obs {
                             &mut data,
                         ) {
                             saving = Some(Instant::now());
+                            save_tracks = track_names.clone();
                             mux_pending = true;
                         } else {
                             event("timeout")
                         }
                     }
-                    Ok(cmd) if cmd == "stop" => break,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Ok(cmd) if cmd == "rec_start" && ready && rec.is_none() => {
+                        match self.start_recording(dir, ve, aes, track_names.clone(), en) {
+                            Ok(active) => rec = Some(active),
+                            Err(e) => event(&format!("rec_error {}", json!(e))),
+                        }
+                    }
+                    Ok(cmd) if cmd == "rec_stop" => {
+                        if let Some(active) = rec.as_mut() && active.stopping.is_none() {
+                            (self.obs_output_stop)(active.out);
+                            active.stopping = Some(Instant::now());
+                            event("rec_stopping");
+                        }
+                    }
+                    Ok(cmd) if cmd == "stop" => break Ok(()),
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break Ok(()),
                     _ => (),
                 }
             }
+        };
+        if let Some(active) = rec.take() {
+            self.finish_recording(active, en);
         }
-        Ok(())
+        outcome
     }
 }
 pub fn run(c: &Config, dir: &Path, demo: bool) -> Result<(), String> {

@@ -132,9 +132,25 @@ kbd {
 #light { display: block; width: 7px; height: 7px; border-radius: 50%; background: #778087; flex: none; }
 #light.live { background: var(--accent); }
 #appList span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#save { width: 100%; min-width: 0; padding: 0 8px; justify-content: space-between; white-space: nowrap; }
-#save kbd { font-size: 11px; }
-#save.combo { flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding-block: 6px; }
+#save, #record { width: 100%; min-width: 0; padding: 0 8px; justify-content: space-between; white-space: nowrap; }
+#save kbd, #record kbd { font-size: 11px; }
+#save.combo, #record.combo { flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding-block: 6px; }
+#record .recLabel { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+#record .recDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f06c6c; flex: none; }
+#record.recording { background: #362225; border-color: #7d454c; color: #ffd4dc; }
+#record.recording:hover { background: #42292d; }
+#record.recording kbd { border-color: #6f464c; }
+.recBadge {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid #5a383c;
+  border-radius: 4px;
+  background: #2e1f21;
+  color: #f4a4ae;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .3px;
+}
 main { width: 100%; max-width: 1560px; min-width: 0; margin: 0 auto; padding: 32px 32px 40px; }
 .pageHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .libraryTools {
@@ -415,7 +431,7 @@ dialog::backdrop { background: #07090bd7; }
   .workspace { grid-template-columns: 192px minmax(0, 1fr); }
   .rail { padding-inline: 12px; }
   main { padding-inline: 24px; }
-  #save { padding: 0 6px; gap: 4px; font-size: 13px; }
+  #save, #record { padding: 0 6px; gap: 4px; font-size: 13px; }
   .editWorkspace { grid-template-columns: minmax(0, 1fr) 184px; }
 }
 @media (max-width: 790px) {
@@ -438,7 +454,7 @@ dialog::backdrop { background: #07090bd7; }
   .railFiles button { width: 36px; font-size: 0; gap: 0; padding: 0; justify-content: center; }
   .langSwitch { margin: 0; }
   .langSwitch button { min-height: 28px; padding: 0 6px; }
-  #capture { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 0; padding: 8px; }
+  #capture { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 0; padding: 8px; }
   main { padding: 20px 12px; }
   .pageHead { margin-bottom: 16px; }
   h1 { font-size: 26px; }

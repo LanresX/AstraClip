@@ -15,6 +15,10 @@ pub struct Config {
     pub key: u32,
     #[serde(default)]
     pub key_combo: bool,
+    #[serde(default = "default_rec_key")]
+    pub rec_key: u32,
+    #[serde(default)]
+    pub rec_key_combo: bool,
     #[serde(default)]
     pub method: u32,
     pub display: String,
@@ -36,6 +40,9 @@ pub struct Config {
 fn default_save_sound() -> bool {
     true
 }
+fn default_rec_key() -> u32 {
+    9
+}
 fn default_container() -> String {
     "mkv".into()
 }
@@ -49,6 +56,8 @@ impl Default for Config {
             mbps: 16,
             key: 8,
             key_combo: false,
+            rec_key: default_rec_key(),
+            rec_key_combo: false,
             method: 0,
             display: "primary".into(),
             encoder: "auto".into(),
@@ -73,6 +82,8 @@ impl Config {
             && [0, 720, 1080, 1440, 2160].contains(&self.height)
             && (2..=80).contains(&self.mbps)
             && (1..=11).contains(&self.key)
+            && (1..=11).contains(&self.rec_key)
+            && (self.key != self.rec_key || self.key_combo != self.rec_key_combo)
             && ["auto", "amf", "nvenc", "qsv", "cpu"].contains(&self.encoder.as_str())
             && self.display.len() < 64
             && self.method <= 2
@@ -183,7 +194,13 @@ mod tests {
         c.fps = 120;
         assert!(c.valid());
         c.mbps = 900;
-        assert!(!c.valid())
+        assert!(!c.valid());
+        c = Config::default();
+        c.rec_key = c.key;
+        c.rec_key_combo = c.key_combo;
+        assert!(!c.valid());
+        c.rec_key_combo = true;
+        assert!(c.valid())
     }
     #[test]
     fn composite() {

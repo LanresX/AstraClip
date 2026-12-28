@@ -1,8 +1,8 @@
-use crate::{model::*, spawn_engine};
+use crate::{feedback::FeedbackKind, hotkey::{self, Hotkey}, model::*, spawn_engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     io::{BufRead, BufReader, Write},
     path::PathBuf,
@@ -12,7 +12,6 @@ use std::{
     time::{Instant, UNIX_EPOCH},
 };
 use windows::Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::GetForegroundWindow};
-use crate::hotkey::Hotkey;
 
 fn default_lang() -> String {
     "ru".into()
@@ -23,6 +22,8 @@ struct Prefs {
     stars: BTreeSet<String>,
     #[serde(default)]
     edits: BTreeMap<String, ClipEdit>,
+    #[serde(default)]
+    track_names: BTreeMap<String, TrackMeta>,
     #[serde(default = "default_lang")]
     lang: String,
 }
@@ -32,9 +33,16 @@ impl Default for Prefs {
             config: Config::default(),
             stars: BTreeSet::new(),
             edits: BTreeMap::new(),
+            track_names: BTreeMap::new(),
             lang: default_lang(),
         }
     }
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct TrackMeta {
+    size: u64,
+    time: u64,
+    names: Vec<String>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct ClipEdit {
@@ -51,7 +59,12 @@ struct Session {
     since: Instant,
     ready: bool,
     saving: bool,
+    rec_starting: bool,
+    recording: bool,
+    rec_stopping: bool,
+    rec_since: Option<Instant>,
     save_target: HWND,
+    rec_target: HWND,
     connected: Vec<String>,
     hotkey: Option<Hotkey>,
     audio_limit: bool,
@@ -70,19 +83,24 @@ pub struct App {
     pub media: crate::media::Media,
     exporting: bool,
     retry: Option<Instant>,
-    saved_clip: Option<(bool, HWND)>,
+    feedback: VecDeque<(FeedbackKind, bool, HWND)>,
 }
 impl App {
     pub fn new(hwnd: HWND, base: PathBuf, clips: PathBuf) -> Self {
         let prefs = fs::read(base.join("settings.json"))
             .ok()
-            .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
-            .map(|mut p| {
+            .and_then(|b| {
+                let raw = serde_json::from_slice::<Value>(&b).ok()?;
+                let missing_rec_key = raw.pointer("/config/rec_key").is_none();
+                let mut p = serde_json::from_value::<Prefs>(raw).ok()?;
                 p.lang = normalize_lang(&p.lang);
+                if missing_rec_key && p.config.rec_key == p.config.key && p.config.rec_key_combo == p.config.key_combo {
+                    p.config.rec_key = if p.config.key == 9 { 10 } else { 9 };
+                }
                 if p.config.selected_only && p.config.audio_apps.len()+usize::from(p.config.mic)>crate::audio::MIXES {
                     p.config.container="mp4".into();
                 }
-                p
+                Some(p)
             })
             .filter(|p| p.config.valid())
             .unwrap_or_default();
@@ -90,7 +108,7 @@ impl App {
             media:crate::media::Media::new(&base,&clips),
             exporting:false,
             retry:None,
-            saved_clip: None,
+            feedback: VecDeque::new(),
             hwnd,
             base,
             clips,
@@ -147,10 +165,15 @@ impl App {
         json!({"lang":self.prefs.lang,"config":self.prefs.config,"monitors":displays(),"files":self.files,"folder":self.clips,
  "applications":self.applications,"maxApps":crate::audio::MAX_APPS,
  "connected":s.map(|s|s.connected.as_slice()).unwrap_or_default(),
- "hotkey":s.map(|s| match &s.hotkey {Some(h) if h.shared()=>"shared",Some(_)=>"registered",None=>"unavailable"}),
+ "hotkey":s.and_then(|s| s.hotkey.as_ref().map(|h| h.status(hotkey::SAVE_ID))),
+ "recHotkey":s.and_then(|s| s.hotkey.as_ref().map(|h| h.status(hotkey::REC_ID))),
  "audioLimit":s.is_some_and(|s|s.audio_limit),
  "error":self.problem,"note":std::mem::take(&mut self.note),"active":s.is_some(),
- "ready":s.is_some_and(|s|s.ready),"saving":s.is_some_and(|s|s.saving)}).to_string()
+ "ready":s.is_some_and(|s|s.ready),"saving":s.is_some_and(|s|s.saving),
+ "recStarting":s.is_some_and(|s|s.rec_starting),
+ "recording":s.is_some_and(|s|s.recording),
+ "recStopping":s.is_some_and(|s|s.rec_stopping),
+ "recSeconds":s.and_then(|s| s.rec_since.map(|t| t.elapsed().as_secs())).unwrap_or(0)}).to_string()
     }
     fn start(&mut self) -> Result<(), String> {
         if self.session.is_some() {
@@ -160,7 +183,10 @@ impl App {
         let c = &self.prefs.config;
         layout(c, displays(), self.is_en())?;
         let mut child = spawn_engine(&self.base, &self.clips, c, false, &self.prefs.lang)?;
-        let hotkey = Hotkey::install(self.hwnd, c.key, c.key_combo).ok();
+        let hotkey = Some(Hotkey::install(
+            self.hwnd,
+            &[(hotkey::SAVE_ID, c.key, c.key_combo), (hotkey::REC_ID, c.rec_key, c.rec_key_combo)],
+        ));
         let stderr = child.stderr.take().unwrap();
         let (tx, events) = mpsc::channel();
         thread::spawn(move || {
@@ -178,7 +204,12 @@ impl App {
             since: Instant::now(),
             ready: false,
             saving: false,
+            rec_starting: false,
+            recording: false,
+            rec_stopping: false,
+            rec_since: None,
             save_target: HWND::default(),
+            rec_target: HWND::default(),
             connected: vec![],
             hotkey,
             audio_limit: false,
@@ -188,10 +219,11 @@ impl App {
     pub fn stop(&mut self) {
         if let Some(mut s) = self.session.take() {
             drop(s.hotkey.take());
+            let wait_ticks = if s.recording || s.rec_stopping { 240 } else { 60 };
             if let Some(mut input) = s.child.stdin.take() {
                 let _ = input.write_all(b"stop\n");
             }
-            for _ in 0..60 {
+            for _ in 0..wait_ticks {
                 if let Ok(Some(_)) = s.child.try_wait() {
                     return;
                 }
@@ -225,16 +257,55 @@ impl App {
                 s.connected = serde_json::from_str(names).unwrap_or_default();
             } else if let Some(status) = msg.strip_prefix("audio_limit ") {
                 s.audio_limit = status == "true";
-            } else if let Some(path) = msg.strip_prefix("saved ") {
+            } else if let Some(payload) = msg.strip_prefix("saved ") {
                 s.saving = false;
                 let save_target = s.save_target;
                 self.scan();
-                let name = serde_json::from_str::<String>(path).ok();
-                if self.files.iter().any(|file| file["name"].as_str() == name.as_deref()) {
-                    self.saved_clip = Some((self.prefs.config.save_sound, save_target));
+                let (name, tracks) = parse_saved_event(payload);
+                if let Some(name) = name
+                    && self.files.iter().any(|file| file["name"].as_str() == Some(name.as_str()))
+                {
+                    if let Some(tracks) = tracks {
+                        self.save_track_names(&name, tracks);
+                    }
+                    self.feedback.push_back((FeedbackKind::ClipSaved, self.prefs.config.save_sound, save_target));
                 } else {
                     self.problem = tr(en, "Клип не появился в папке. Проверьте свободное место.", "Clip did not appear in the folder. Check free disk space.").into();
                 }
+            } else if msg.starts_with("rec_started ") {
+                s.rec_starting = false;
+                s.recording = true;
+                s.rec_stopping = false;
+                s.rec_since = Some(Instant::now());
+                let rec_target = s.rec_target;
+                self.feedback.push_back((FeedbackKind::RecStarted, self.prefs.config.save_sound, rec_target));
+            } else if msg == "rec_stopping" {
+                s.rec_stopping = true;
+            } else if let Some(payload) = msg.strip_prefix("rec_saved ") {
+                s.rec_starting = false;
+                s.recording = false;
+                s.rec_stopping = false;
+                s.rec_since = None;
+                let rec_target = s.rec_target;
+                self.scan();
+                let (name, tracks) = parse_saved_event(payload);
+                if let Some(name) = name
+                    && self.files.iter().any(|file| file["name"].as_str() == Some(name.as_str()))
+                {
+                    if let Some(tracks) = tracks {
+                        self.save_track_names(&name, tracks);
+                    }
+                    self.feedback.push_back((FeedbackKind::RecSaved, self.prefs.config.save_sound, rec_target));
+                    self.note = tr(en, "Запись сохранена", "Recording saved").into();
+                } else {
+                    self.problem = tr(en, "Запись не появилась в папке. Проверьте свободное место.", "Recording did not appear in the folder. Check free disk space.").into();
+                }
+            } else if let Some(err) = msg.strip_prefix("rec_error ") {
+                s.rec_starting = false;
+                s.recording = false;
+                s.rec_stopping = false;
+                s.rec_since = None;
+                self.problem = serde_json::from_str::<String>(err).unwrap_or_else(|_| err.to_owned());
             } else if msg == "timeout" {
                 s.saving = false;
                 self.problem = tr(en, "Клип не сохранился. Проверьте свободное место.", "Clip was not saved. Check free disk space.").into()
@@ -252,24 +323,49 @@ impl App {
             }
         }
     }
-    pub fn take_saved_feedback(&mut self) -> Option<(bool, HWND, bool)> {
+    pub fn take_saved_feedback(&mut self) -> Option<(FeedbackKind, bool, HWND, bool)> {
         let en = self.is_en();
-        self.saved_clip.take().map(|(sound, target)| (sound, target, en))
+        self.feedback.pop_front().map(|(kind, sound, target)| (kind, sound, target, en))
     }
-    pub fn on_hotkey(&mut self, time: u32, input: Option<LPARAM>) {
+    pub fn on_hotkey(&mut self, id: usize, time: u32) {
+        self.dispatch_hotkey(id, time, "global shortcut");
+    }
+    pub fn on_raw_input(&mut self, time: u32, input: LPARAM) {
+        let matched = self.session.as_mut()
+            .and_then(|s| s.hotkey.as_mut())
+            .and_then(|h| h.raw_press(input));
+        if let Some(id) = matched {
+            self.dispatch_hotkey(id, time, "raw input");
+        }
+    }
+    fn dispatch_hotkey(&mut self, id: usize, time: u32, source: &str) {
         let Some(session) = self.session.as_mut() else { return };
         let Some(hotkey) = session.hotkey.as_mut() else { return };
-        if input.is_some_and(|msg| !hotkey.raw_press(msg)) || !hotkey.accept(time) {
+        if !hotkey.accept(id, time) {
             return;
         }
-        let status = if session.saving { "busy" } else if session.ready { "ready" } else { "warming up" };
-        let source = if input.is_some() { "raw input" } else { "global shortcut" };
         let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        let _ = fs::write(self.base.join("hotkey.log"), format!("{stamp} {source} {status}\n"));
-        self.handle(json!({"cmd":"save"}));
+        let (action, status, cmd) = if id == hotkey::REC_ID {
+            let st = if session.rec_stopping { "stopping" } else if session.recording { "recording" } else if session.rec_starting { "starting" } else if session.ready { "ready" } else { "warming up" };
+            ("record", st, "rec_toggle")
+        } else {
+            let st = if session.saving { "busy" } else if session.ready { "ready" } else { "warming up" };
+            ("save", st, "save")
+        };
+        let _ = fs::write(self.base.join("hotkey.log"), format!("{stamp} {source} {action} {status}\n"));
+        self.handle(json!({"cmd": cmd}));
     }
     pub fn busy(&self) -> bool {
-        self.exporting || self.session.as_ref().is_some_and(|s| s.saving)
+        self.exporting || self.session.as_ref().is_some_and(|s| s.saving || s.rec_stopping)
+    }
+    fn save_track_names(&mut self, name: &str, names: Vec<String>) {
+        if !names.iter().any(|s| !s.is_empty() && !s.starts_with(crate::audio::EMPTY_TRACK_PREFIX)) {
+            return;
+        }
+        let Some(file) = self.files.iter().find(|f| f["name"].as_str() == Some(name)) else { return };
+        let (Some(size), Some(time)) = (file["size"].as_u64(), file["time"].as_u64()) else { return };
+        self.prefs.track_names.insert(name.to_owned(), TrackMeta { size, time, names });
+        let _ = self.persist();
     }
     pub fn handle(&mut self, mut v: Value) {
         let cmd=v["cmd"].as_str().unwrap_or("");
@@ -277,6 +373,14 @@ impl App {
             if cmd!="release" && !self.files.iter().any(|f| f["name"]==v["name"]) {return}
             if cmd=="export" && self.exporting {return}
             if cmd=="export" {self.exporting=true;}
+            if cmd=="preview" && let Some(name)=v["name"].as_str()
+                && let Some(file)=self.files.iter().find(|f| f["name"].as_str()==Some(name))
+                && let Some(meta)=self.prefs.track_names.get(name)
+                && file["size"].as_u64()==Some(meta.size)
+                && file["time"].as_u64()==Some(meta.time)
+            {
+                v["trackNames"]=json!(meta.names);
+            }
             v["lang"]=json!(self.prefs.lang);
             if let Err(e)=self.media.request(v){self.problem=e;self.exporting=false;self.dirty=true;}
             return;
@@ -323,7 +427,14 @@ impl App {
                     self.note.clear();
                 }
             }
-            "wait" => self.note = tr(en, "Клип ещё сохраняется", "Clip is still saving").into(),
+            "wait" => {
+                let msg = if self.session.as_ref().is_some_and(|s| s.rec_stopping) {
+                    tr(en, "Запись ещё сохраняется", "Recording is still saving")
+                } else {
+                    tr(en, "Клип ещё сохраняется", "Clip is still saving")
+                };
+                self.note = msg.into();
+            }
             "dismiss" => self.problem.clear(),
             "start" => {
                 self.problem.clear();
@@ -342,6 +453,39 @@ impl App {
                     s.saving = true;
                 } else {
                     self.note = tr(en, "Буфер ещё не готов", "Buffer is not ready yet").into();
+                }
+            }
+            "rec_toggle" => {
+                if let Some(s) = self.session.as_mut() {
+                    if s.rec_stopping {
+                        self.note = tr(en, "Запись ещё сохраняется", "Recording is still saving").into();
+                    } else if s.rec_starting {
+                        return Ok(());
+                    } else if s.recording {
+                        self.problem.clear();
+                        s.rec_target = unsafe { GetForegroundWindow() };
+                        s.child
+                            .stdin
+                            .as_mut()
+                            .unwrap()
+                            .write_all(b"rec_stop\n")
+                            .map_err(|e| e.to_string())?;
+                        s.rec_stopping = true;
+                    } else if s.ready {
+                        self.problem.clear();
+                        s.rec_target = unsafe { GetForegroundWindow() };
+                        s.child
+                            .stdin
+                            .as_mut()
+                            .unwrap()
+                            .write_all(b"rec_start\n")
+                            .map_err(|e| e.to_string())?;
+                        s.rec_starting = true;
+                    } else {
+                        self.note = tr(en, "Захват ещё не готов", "Capture is not ready yet").into();
+                    }
+                } else {
+                    self.note = tr(en, "Захват остановлен", "Capture is stopped").into();
                 }
             }
             "save_edit" => {
@@ -374,6 +518,9 @@ impl App {
                 self.note = tr(en, "Правки сохранены", "Edits saved").into();
             }
             "config" => {
+                if self.session.as_ref().is_some_and(|s| s.recording || s.rec_starting || s.rec_stopping) {
+                    return Err(tr(en, "Остановите запись перед изменением настроек", "Stop recording before changing settings").into());
+                }
                 let c: Config =
                     serde_json::from_value(v["config"].clone()).map_err(|e| e.to_string())?;
                 if !c.valid() {
@@ -434,6 +581,20 @@ impl Drop for App {
     }
 }
 
+fn parse_saved_event(payload: &str) -> (Option<String>, Option<Vec<String>>) {
+    let Ok(value) = serde_json::from_str::<Value>(payload) else {
+        return (None, None);
+    };
+    if let Some(name) = value.as_str() {
+        return (Some(name.to_owned()), None);
+    }
+    let name = value["name"].as_str().map(str::to_owned);
+    let tracks = value["tracks"].as_array().map(|arr| {
+        arr.iter().filter_map(Value::as_str).map(str::to_owned).collect()
+    });
+    (name, tracks)
+}
+
 fn copy_clip(path: &std::path::Path) -> windows::core::Result<()> {
     use windows::{
         Win32::{
@@ -487,6 +648,46 @@ mod tests {
  assert_eq!(app.prefs.lang,"en");
  let snap:Value=serde_json::from_str(&app.snapshot()).unwrap();
  assert_eq!(snap["lang"],"en");
+ fs::remove_file(root.join("settings.json")).unwrap();
+ fs::remove_dir(root).unwrap();
+ }
+ #[test]
+ fn old_settings_with_f9_replay_avoid_rec_hotkey_collision(){
+ let root=std::env::temp_dir().join(format!("astra-reckey-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+ fs::create_dir(&root).unwrap();
+ let mut cfg=serde_json::to_value(Config::default()).unwrap();
+ let obj=cfg.as_object_mut().unwrap();
+ obj.remove("rec_key");
+ obj.remove("rec_key_combo");
+ obj.insert("key".into(),json!(9));
+ let old=json!({"config":cfg,"stars":[],"edits":{},"lang":"ru"});
+ fs::write(root.join("settings.json"),serde_json::to_vec(&old).unwrap()).unwrap();
+ let app=App::new(HWND::default(),root.clone(),root.clone());
+ assert_eq!(app.prefs.config.key,9);
+ assert_eq!(app.prefs.config.rec_key,10);
+ assert!(app.prefs.config.valid());
+ fs::remove_file(root.join("settings.json")).unwrap();
+ fs::remove_dir(root).unwrap();
+ }
+ #[test]
+ fn saved_event_and_track_names_override_persist(){
+ assert_eq!(parse_saved_event("\"Astra_1.mkv\""),(Some("Astra_1.mkv".into()),None));
+ assert_eq!(
+  parse_saved_event("{\"name\":\"AstraRec_1.mkv\",\"tracks\":[\"Discord.exe\",\"Spotify.exe\"]}"),
+  (Some("AstraRec_1.mkv".into()),Some(vec!["Discord.exe".into(),"Spotify.exe".into()]))
+ );
+ let root=std::env::temp_dir().join(format!("astra-tracks-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+ fs::create_dir(&root).unwrap();
+ let file="AstraRec_1.mkv";
+ fs::write(root.join(file),b"mkv").unwrap();
+ let mut app=App::new(HWND::default(),root.clone(),root.clone());
+ app.save_track_names(file,vec!["Discord.exe".into(),"Spotify.exe".into()]);
+ let loaded=App::new(HWND::default(),root.clone(),root.clone());
+ let saved=loaded.prefs.track_names.get(file).unwrap();
+ assert_eq!(saved.names,vec!["Discord.exe","Spotify.exe"]);
+ assert_eq!(loaded.files[0]["size"].as_u64(),Some(saved.size));
+ assert_eq!(loaded.files[0]["time"].as_u64(),Some(saved.time));
+ fs::remove_file(root.join(file)).unwrap();
  fs::remove_file(root.join("settings.json")).unwrap();
  fs::remove_dir(root).unwrap();
  }

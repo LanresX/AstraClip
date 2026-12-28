@@ -214,15 +214,17 @@ pub fn run() -> Result<()> {
         SetTimer(Some(hwnd), 1, 180, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.hwnd == hwnd && msg.message == WM_HOTKEY && msg.wParam.0 == crate::hotkey::SAVE_ID {
-                app.on_hotkey(msg.time, None);
+            if msg.hwnd == hwnd && msg.message == WM_HOTKEY
+                && matches!(msg.wParam.0, crate::hotkey::SAVE_ID | crate::hotkey::REC_ID)
+            {
+                app.on_hotkey(msg.wParam.0, msg.time);
             } else if msg.hwnd == hwnd && msg.message == WM_INPUT {
-                app.on_hotkey(msg.time, Some(msg.lParam));
+                app.on_raw_input(msg.time, msg.lParam);
                 DispatchMessageW(&msg);
             } else if msg.hwnd == hwnd && msg.message == WM_TIMER {
                 app.poll();
-                if let Some((sound, target, en)) = app.take_saved_feedback() {
-                    feedback.show(sound, target, en);
+                while let Some((kind, sound, target, en)) = app.take_saved_feedback() {
+                    feedback.show(kind, sound, target, en);
                 }
             } else if msg.hwnd == hwnd && msg.message == WM_CLOSE && app.busy() {
                 app.handle(serde_json::json!({"cmd":"wait"}));
