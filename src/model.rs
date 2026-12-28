@@ -126,7 +126,16 @@ pub fn displays() -> Vec<Display> {
     result
 }
 
-pub fn layout(c: &Config, mut screens: Vec<Display>) -> Result<(Vec<Display>, [u32; 4]), String> {
+pub fn tr<'a>(en: bool, ru: &'a str, eng: &'a str) -> &'a str {
+    if en { eng } else { ru }
+}
+pub fn env_en() -> bool {
+    std::env::var("ASTRACLIP_LANG").is_ok_and(|v| v == "en")
+}
+pub fn normalize_lang(lang: &str) -> String {
+    if lang == "en" { "en".into() } else { "ru".into() }
+}
+pub fn layout(c: &Config, mut screens: Vec<Display>, en: bool) -> Result<(Vec<Display>, [u32; 4]), String> {
     screens.retain(|d| {
         c.display == "all" || c.display == d.name || (c.display == "primary" && d.primary)
     });
@@ -134,7 +143,7 @@ pub fn layout(c: &Config, mut screens: Vec<Display>) -> Result<(Vec<Display>, [u
         .iter()
         .map(|d| d.x)
         .min()
-        .ok_or("Монитор отключён. Выберите другой экран.")?;
+        .ok_or_else(|| tr(en, "Монитор отключён. Выберите другой экран.", "Display disconnected. Choose another screen."))?;
     let y = screens.iter().map(|d| d.y).min().unwrap();
     let (mut w, mut h) = (0, 0);
     for d in &mut screens {
@@ -144,7 +153,7 @@ pub fn layout(c: &Config, mut screens: Vec<Display>) -> Result<(Vec<Display>, [u
         h = h.max(d.y as u32 + d.h);
     }
     if w == 0 || h == 0 {
-        return Err("Не удалось определить размер экрана".into());
+        return Err(tr(en, "Не удалось определить размер экрана", "Could not determine screen size").into());
     }
     let scale = if c.height == 0 {
         1.0
@@ -197,14 +206,14 @@ mod tests {
             },
         ];
         assert_eq!(
-            layout(&Config::default(), v.clone()).unwrap().1,
+            layout(&Config::default(), v.clone(), false).unwrap().1,
             [1920, 1080, 1920, 1080]
         );
         let c = Config {
             display: "all".into(),
             ..Default::default()
         };
-        let (monitors, dims) = layout(&c, v).unwrap();
+        let (monitors, dims) = layout(&c, v, false).unwrap();
         assert_eq!(dims, [3840, 1440, 2880, 1080]);
         assert_eq!(monitors[0].y, 360);
         assert_eq!(monitors[1].x, 0)

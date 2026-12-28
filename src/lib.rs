@@ -16,10 +16,15 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
-fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool) -> Result<Child, String> {
+fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -> Result<Child, String> {
     let bin = obs_bin();
+    let en = lang == "en";
     if !bin.join("obs.dll").is_file() {
-        return Err("Установите OBS Studio 32.x или укажите папку в ASTRACLIP_OBS".into());
+        return Err(tr(
+            en,
+            "Установите OBS Studio 32.x или укажите папку в ASTRACLIP_OBS",
+            "Install OBS Studio 32.x or set ASTRACLIP_OBS to its folder",
+        ).into());
     }
     let stage = base.join("runtime");
     let launch = || -> std::io::Result<Child> {
@@ -43,6 +48,7 @@ fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool) -> Result<Chi
             .current_dir(&bin)
             .env("PATH", path)
             .env("ASTRACLIP_HOST_PID", std::process::id().to_string())
+            .env("ASTRACLIP_LANG", lang)
             .arg(if demo { "--demo" } else { "--engine" })
             .arg(serde_json::to_string(c)?)
             .arg(clips)
@@ -82,7 +88,7 @@ std::process::exit(1)
                 seconds: 5,
                 ..Default::default()
             };
-            let mut child = spawn_engine(&base, &base, &c, true).unwrap();
+            let mut child = spawn_engine(&base, &base, &c, true, "en").unwrap();
             let mut log = fs::File::create(base.join("test.log")).unwrap();
             let mut saved = false;
             for line in BufReader::new(child.stderr.take().unwrap())

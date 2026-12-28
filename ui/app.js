@@ -21,20 +21,321 @@ stop:'<rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/>'
 }
 const icon=k=>'<i aria-hidden="true"><svg class="icon-'+k+'" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+icons[k]+'</svg></i>'
 document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i))
+
+const I18N={
+ru:{
+  locale:'ru-RU',
+  sectionsAria:'Разделы',
+  clips:'Клипы',
+  settings:'Настройки',
+  clipsFolder:'Папка клипов',
+  langAria:'Язык интерфейса',
+  captureAria:'Запись',
+  saveClipAria:'Сохранить клип',
+  retryAria:'Повторить запуск записи',
+  close:'Закрыть',
+  searchPlaceholder:'Поиск по имени или дате',
+  searchAria:'Поиск клипов',
+  favoritesAria:'Избранные клипы',
+  favorites:'Избранные',
+  sortTitle:'Изменить порядок',
+  sortNewest:'Сначала новые',
+  sortOldest:'Сначала старые',
+  sortAria:'{order}. Изменить порядок',
+  refreshList:'Обновить список',
+  refreshApps:'Обновить список приложений',
+  resetDefaults:'По умолчанию',
+  settingsGroupsAria:'Группы настроек',
+  video:'Видео',
+  replay:'Откат',
+  audio:'Звук',
+  cancel:'Отмена',
+  saveBtn:'Сохранить',
+  display:'Экран',
+  captureMethod:'Метод захвата',
+  auto:'Автоматически',
+  resolution:'Разрешение',
+  nativeRes:'Исходное',
+  fps:'Частота кадров',
+  h264Encoding:'Кодирование H.264',
+  encoderAuto:'Автовыбор видеокарты',
+  encoderCpu:'x264 (процессор)',
+  bitrate:'Битрейт',
+  showCursor:'Показывать курсор',
+  clipFormat:'Формат клипа',
+  formatMkv:'MKV с отдельными дорожками',
+  formatMp4:'MP4 с общим звуком',
+  bufferLength:'Длина буфера, с',
+  quickDurAria:'Готовые варианты длительности',
+  saveKey:'Клавиша сохранения',
+  addCombo:'Добавить Ctrl + Shift',
+  appAudio:'Звук приложений',
+  audioAuto:'Отдельные дорожки (авто)',
+  audioSystem:'Весь системный звук',
+  audioSelected:'Только выбранные',
+  audioOff:'Выключен',
+  appsTitle:'Приложения',
+  appPlaceholder:'Найти приложение или ввести .exe',
+  appNameAria:'Имя приложения',
+  addBtn:'Добавить',
+  mic:'Микрофон',
+  saveSound:'Сигнал сохранения',
+  favorite:'Избранное',
+  showSource:'Показать исходник в папке',
+  showFile:'Показать {name} в папке',
+  copySource:'Копировать исходник',
+  editorAria:'Монтаж клипа',
+  editing:'Монтаж',
+  previewCuts:'Учитывать вырезы',
+  timelineTitle:'Перетащите края для обрезки или нажмите правой кнопкой мыши, чтобы вырезать фрагмент',
+  scrubAria:'Позиция в клипе',
+  startHandle:'Начало клипа',
+  endHandle:'Конец клипа',
+  cutStartHandle:'Начало выреза',
+  cutEndHandle:'Конец выреза',
+  cutSegment:'Вырезать фрагмент',
+  confirmCut:'Подтвердить вырез',
+  undo:'Отменить',
+  reset:'Сбросить',
+  tracks:'Дорожки',
+  saveEdits:'Сохранить правки',
+  exportMp4:'Экспорт в MP4',
+  exporting:'Экспорт…',
+  mp4Saved:'MP4 сохранён',
+  timelineMenuAria:'Действия на шкале',
+  cutHere:'Вырезать здесь…',
+  trimBefore:'Обрезать до этой точки',
+  trimAfter:'Обрезать после этой точки',
+  today:'Сегодня',
+  yesterday:'Вчера',
+  secUnit:'{n} сек',
+  minUnit:'{n} мин',
+  mbpsUnit:'{n} Мбит/с',
+  audioLimit:'Все дорожки заняты. Некоторые приложения не записываются.',
+  audioMissing:'Нет звука от {apps}',
+  statusRecording:'Запись идёт',
+  statusStarting:'Запуск записи…',
+  statusStopped:'Запись остановлена',
+  saveLabel:'Сохранить',
+  savingLabel:'Сохранение…',
+  retryLabel:'Повторить',
+  hotkeySharedTitle:'Другая программа тоже получает {key}',
+  hotkeyUnavailableTitle:'Выберите другую клавишу в настройках',
+  hotkeyUnavailable:'{key} недоступна. Выберите другую клавишу.',
+  hotkeyShared:'{key} занята другой программой. Можно добавить Ctrl + Shift.',
+  resetHint:'Изменения записи сбросят буфер.',
+  emptySearch:'Клипы не найдены',
+  emptyFav:'Нет избранных клипов',
+  emptyNone:'Пока нет клипов',
+  emptyHintBefore:'Нажмите ',
+  emptyHintAfter:', чтобы сохранить клип.',
+  openClip:'Открыть клип {title}',
+  openVideoError:'Не удалось открыть видео',
+  preparingAudio:'Подготовка звука…',
+  noAudio:'В клипе нет звука',
+  tracksOff:'Дорожки выключены',
+  primaryMonitor:'Основной монитор',
+  allMonitors:'Все мониторы',
+  displayN:'Экран {i} · {w}×{h}',
+  removeApp:'Убрать {name}',
+  appsFull:'Все дорожки заняты. Снимите отметку с одного приложения.',
+  appsEmpty:'Запустите приложение и обновите список или введите имя .exe.',
+  cpuWarning:'x264 использует процессор и может снизить FPS в игре.',
+  pickLimit:'Можно выбрать до {n} приложений для этого формата.',
+  pickRequired:'Выберите приложение или выключите звук.',
+  durationAfter:'{time} после монтажа',
+  minSegmentHint:'Оставьте хотя бы 0,1 с видео',
+  cutHint:'Перетащите оранжевые границы и подтвердите вырез.',
+  cutLimitHint:'Оставьте хотя бы 0,1 с видео. Можно сделать до 31 выреза.',
+  savingEdits:'Сохранение…',
+  connecting:'Подключение…',
+},
+en:{
+  locale:'en-US',
+  sectionsAria:'Sections',
+  clips:'Clips',
+  settings:'Settings',
+  clipsFolder:'Clips folder',
+  langAria:'Interface language',
+  captureAria:'Recording',
+  saveClipAria:'Save clip',
+  retryAria:'Retry starting recording',
+  close:'Close',
+  searchPlaceholder:'Search by name or date',
+  searchAria:'Search clips',
+  favoritesAria:'Favorite clips',
+  favorites:'Favorites',
+  sortTitle:'Change order',
+  sortNewest:'Newest first',
+  sortOldest:'Oldest first',
+  sortAria:'{order}. Change order',
+  refreshList:'Refresh list',
+  refreshApps:'Refresh app list',
+  resetDefaults:'Defaults',
+  settingsGroupsAria:'Settings sections',
+  video:'Video',
+  replay:'Replay',
+  audio:'Audio',
+  cancel:'Cancel',
+  saveBtn:'Save',
+  display:'Display',
+  captureMethod:'Capture method',
+  auto:'Automatic',
+  resolution:'Resolution',
+  nativeRes:'Original',
+  fps:'Frame rate',
+  h264Encoding:'H.264 encoder',
+  encoderAuto:'Auto (GPU)',
+  encoderCpu:'x264 (CPU)',
+  bitrate:'Bitrate',
+  showCursor:'Show cursor',
+  clipFormat:'Clip format',
+  formatMkv:'MKV with separate tracks',
+  formatMp4:'MP4 with mixed sound',
+  bufferLength:'Buffer length, s',
+  quickDurAria:'Duration presets',
+  saveKey:'Save hotkey',
+  addCombo:'Add Ctrl + Shift',
+  appAudio:'App audio',
+  audioAuto:'Separate tracks (auto)',
+  audioSystem:'All system audio',
+  audioSelected:'Selected only',
+  audioOff:'Off',
+  appsTitle:'Apps',
+  appPlaceholder:'Search app or type .exe',
+  appNameAria:'App name',
+  addBtn:'Add',
+  mic:'Microphone',
+  saveSound:'Save sound',
+  favorite:'Favorite',
+  showSource:'Show source in folder',
+  showFile:'Show {name} in folder',
+  copySource:'Copy source',
+  editorAria:'Clip editor',
+  editing:'Edit',
+  previewCuts:'Preview cuts',
+  timelineTitle:'Drag edges to trim, or right-click to cut a section',
+  scrubAria:'Clip position',
+  startHandle:'Clip start',
+  endHandle:'Clip end',
+  cutStartHandle:'Cut start',
+  cutEndHandle:'Cut end',
+  cutSegment:'Cut segment',
+  confirmCut:'Confirm cut',
+  undo:'Undo',
+  reset:'Reset',
+  tracks:'Tracks',
+  saveEdits:'Save edits',
+  exportMp4:'Export to MP4',
+  exporting:'Exporting…',
+  mp4Saved:'MP4 saved',
+  timelineMenuAria:'Timeline actions',
+  cutHere:'Cut here…',
+  trimBefore:'Trim to this point',
+  trimAfter:'Trim after this point',
+  today:'Today',
+  yesterday:'Yesterday',
+  secUnit:'{n} s',
+  minUnit:'{n} min',
+  mbpsUnit:'{n} Mbps',
+  audioLimit:'All tracks are full. Some apps are not being recorded.',
+  audioMissing:'No audio from {apps}',
+  statusRecording:'Recording',
+  statusStarting:'Starting…',
+  statusStopped:'Recording stopped',
+  saveLabel:'Save',
+  savingLabel:'Saving…',
+  retryLabel:'Retry',
+  hotkeySharedTitle:'Another app also receives {key}',
+  hotkeyUnavailableTitle:'Choose another key in Settings',
+  hotkeyUnavailable:'{key} is unavailable. Choose another key.',
+  hotkeyShared:'{key} is used by another app. You can add Ctrl + Shift.',
+  resetHint:'Changing recording settings clears the buffer.',
+  emptySearch:'No clips found',
+  emptyFav:'No favorite clips',
+  emptyNone:'No clips yet',
+  emptyHintBefore:'Press ',
+  emptyHintAfter:' to save a clip.',
+  openClip:'Open clip {title}',
+  openVideoError:'Could not open video',
+  preparingAudio:'Preparing audio…',
+  noAudio:'This clip has no audio',
+  tracksOff:'All tracks muted',
+  primaryMonitor:'Primary monitor',
+  allMonitors:'All monitors',
+  displayN:'Display {i} · {w}×{h}',
+  removeApp:'Remove {name}',
+  appsFull:'All tracks are full. Uncheck one app first.',
+  appsEmpty:'Launch an app and refresh the list, or type an .exe name.',
+  cpuWarning:'x264 uses the CPU and may lower game FPS.',
+  pickLimit:'You can pick up to {n} apps for this format.',
+  pickRequired:'Pick an app or turn audio off.',
+  durationAfter:'{time} after edits',
+  minSegmentHint:'Keep at least 0.1 s of video',
+  cutHint:'Drag the orange handles and confirm the cut.',
+  cutLimitHint:'Keep at least 0.1 s of video. Up to 31 cuts allowed.',
+  savingEdits:'Saving…',
+  connecting:'Connecting…',
+}
+}
+
+let lang='ru',dateTime,dayFormat
+const t=(key,vars={})=>(I18N[lang][key]??I18N.ru[key]??key).replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'')
+function rebuildFormatters(){
+ const loc=I18N[lang].locale
+ dateTime=new Intl.DateTimeFormat(loc,{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+ dayFormat=new Intl.DateTimeFormat(loc,{day:'numeric',month:'long',year:'numeric'})
+}
+rebuildFormatters()
+
+function applyLang(next){
+ if(!I18N[next])next='ru'
+ lang=next
+ document.documentElement.lang=lang
+ rebuildFormatters()
+ $('langRu').classList.toggle('on',lang==='ru')
+ $('langRu').setAttribute('aria-pressed',String(lang==='ru'))
+ $('langEn').classList.toggle('on',lang==='en')
+ $('langEn').setAttribute('aria-pressed',String(lang==='en'))
+ document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t))
+ document.querySelectorAll('[data-tp]').forEach(el=>el.placeholder=t(el.dataset.tp))
+ document.querySelectorAll('[data-tt]').forEach(el=>el.title=t(el.dataset.tt))
+ document.querySelectorAll('[data-ta]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.ta)))
+ document.querySelectorAll('.quick button').forEach(b=>b.textContent=duration(+b.value))
+ refreshSettingsLabels()
+ if(playing){
+   $('clipname').textContent=title(playing)
+   $('show').title=t('showFile',{name:playing.name})
+   $('export').textContent=t(exporting?'exporting':'exportMp4')
+   if(!edit.loading&&!exporting)$('mixHint').textContent=trackStatus()
+   paintEdit()
+ }
+}
+function refreshSettingsLabels(){
+ const sel=$('display')
+ if(sel.options.length>=2){
+   sel.options[0].textContent=t('primaryMonitor')
+   sel.options[1].textContent=t('allMonitors')
+   if(state)state.monitors.forEach((d,i)=>{
+     if(sel.options[i+2])sel.options[i+2].textContent=t('displayN',{i:i+1,w:d.w,h:d.h})
+   })
+ }
+ estimate()
+ if(!$('prefs').hidden&&!$('audioPicker').hidden)renderApps()
+}
+
 const send=(cmd,data={})=>window.chrome.webview.postMessage({cmd,...data})
 const time=n=>Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0')
 const keyLabel=c=>(c.key_combo?'Ctrl+Shift+':'')+'F'+c.key
-const duration=s=>s%60?s+' сек':s/60+' мин'
-const date=f=>new Date(f.time).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const dateTime = new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const dayFormat = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric'})
+const duration=s=>s%60?t('secUnit',{n:s}):t('minUnit',{n:s/60})
+const date=f=>new Date(f.time).toLocaleString(I18N[lang].locale,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const title=f=>f.name.startsWith('Astra_')?date(f):f.name.replace(/\.[^.]+$/,'')
 function dayLabel(timestamp){
  const day=new Date(timestamp)
  const now=new Date()
- if(day.toDateString()===now.toDateString())return 'Сегодня'
+ if(day.toDateString()===now.toDateString())return t('today')
  now.setDate(now.getDate()-1)
- return day.toDateString()===now.toDateString()?'Вчера':dayFormat.format(day)
+ return day.toDateString()===now.toDateString()?t('yesterday'):dayFormat.format(day)
 }
 const mkv=f=>/\.mkv$/i.test(f.name)
 const url=f=>'https://clips.astra.invalid/'+encodeURIComponent(f.name)
@@ -43,13 +344,15 @@ const defaults={container:"mkv",seconds:30,fps:60,height:1080,mbps:16,key:8,key_
 let pickedApps=[]
 
 function update(s){
+ const langChanged=(s.lang||'ru')!==lang
  state=s
+ if(langChanged)applyLang(s.lang||'ru')
  if(playing&&s.error)$('info').textContent=s.error
  const c=s.config
  const missing=c.audio_apps.filter(name=>!s.connected.includes(name))
  const audioStatus=$('audioCaptureStatus')
- audioStatus.textContent=s.audioLimit?'Все дорожки заняты. Некоторые приложения не записываются.'
-   :c.selected_only&&s.ready&&missing.length?'Нет звука от '+missing.join(', '):''
+ audioStatus.textContent=s.audioLimit?t('audioLimit')
+   :c.selected_only&&s.ready&&missing.length?t('audioMissing',{apps:missing.join(', ')}):''
  audioStatus.hidden=!audioStatus.textContent
  if(!$('prefs').hidden&&!$('audioPicker').hidden)renderApps()
  $('warning').hidden=!s.error
@@ -61,19 +364,19 @@ function update(s){
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2200)
  }
  $('light').className=s.ready?'live':''
- $('headline').textContent=s.ready?'Запись идёт':s.active?'Запуск записи…':'Запись остановлена'
+ $('headline').textContent=t(s.ready?'statusRecording':s.active?'statusStarting':'statusStopped')
  $('apply').disabled=s.saving
  const shortcut=keyLabel(c)
  $('save').classList.toggle('combo',c.key_combo)
- $('save').innerHTML=s.active?(s.saving?'Сохранение…':'Сохранить <kbd>'+shortcut+'</kbd>'):'Повторить'
- $('save').setAttribute('aria-label',s.active?'Сохранить клип':'Повторить запуск записи')
- $('save').title=s.hotkey==='shared'?'Другая программа тоже получает '+shortcut:s.hotkey==='unavailable'?'Выберите другую клавишу в настройках':shortcut
- $('shortcutStatus').textContent=s.hotkey==='unavailable'?shortcut+' недоступна. Выберите другую клавишу.':s.hotkey==='shared'?shortcut+' занята другой программой. Можно добавить Ctrl + Shift.':''
+ $('save').innerHTML=s.active?(s.saving?t('savingLabel'):t('saveLabel')+' <kbd>'+shortcut+'</kbd>'):t('retryLabel')
+ $('save').setAttribute('aria-label',t(s.active?'saveClipAria':'retryAria'))
+ $('save').title=s.hotkey==='shared'?t('hotkeySharedTitle',{key:shortcut}):s.hotkey==='unavailable'?t('hotkeyUnavailableTitle'):shortcut
+ $('shortcutStatus').textContent=s.hotkey==='unavailable'?t('hotkeyUnavailable',{key:shortcut}):s.hotkey==='shared'?t('hotkeyShared',{key:shortcut}):''
  $('save').disabled=s.saving||(s.active&&!s.ready)
  $('folder').title=s.folder
- $('hint').textContent=s.active?'Изменения записи сбросят буфер.':''
+ $('hint').textContent=s.active?t('resetHint'):''
  if(playing)paintLike()
- render()
+ render(langChanged)
 }
 let posterTarget=null,serial=0,playerId=0,tracks=[],muted=[],exporting=false,position=0,resume=false
 let queue=[],generation=0,loading=false
@@ -120,7 +423,7 @@ function next(){
 function render(force=false){
  if(!state)return
  const q=$('query').value.trim().toLowerCase()
- const key=JSON.stringify([state.files,keyLabel(state.config),state.ready,q,filter,reverse])
+ const key=JSON.stringify([lang,state.files,keyLabel(state.config),state.ready,q,filter,reverse])
  if(!force&&key===lastGrid)return
  generation++;lastGrid=key;observer.disconnect();queue=[]
  const files=state.files.filter(f=>(!filter||f.star)&&(f.name+' '+date(f)+' '+dayLabel(f.time)).toLowerCase().includes(q))
@@ -129,17 +432,17 @@ function render(force=false){
  $('favorite').setAttribute('aria-pressed',String(filter))
  $('sort').classList.toggle('reverse',reverse)
  const order=$('sort').querySelector('span')
- order.textContent=reverse?'Сначала старые':'Сначала новые'
- $('sort').setAttribute('aria-label',order.textContent+'. Изменить порядок')
+ order.textContent=t(reverse?'sortOldest':'sortNewest')
+ $('sort').setAttribute('aria-label',t('sortAria',{order:order.textContent}))
  $('grid').replaceChildren()
  $('empty').hidden=!!files.length
- $('empty').querySelector('h2').textContent=q?'Клипы не найдены':filter?'Нет избранных клипов':'Пока нет клипов'
+ $('empty').querySelector('h2').textContent=t(q?'emptySearch':filter?'emptyFav':'emptyNone')
  const emptyGuide=$('empty').querySelector('p')
  emptyGuide.replaceChildren()
  if(!q&&!filter&&state.ready){
    const keycap=document.createElement('kbd')
    keycap.textContent=keyLabel(state.config)
-   emptyGuide.replaceChildren('Нажмите ',keycap,', чтобы сохранить клип.')
+   emptyGuide.replaceChildren(t('emptyHintBefore'),keycap,t('emptyHintAfter'))
  }
  let groupKey='',row=null
  for(const f of files){
@@ -157,14 +460,14 @@ function render(force=false){
  }
  const el=document.createElement('article')
  el.className='card'
- el.innerHTML='<button class="thumb"><canvas></canvas><span class="play">'+icon('play')+'</span><span class="stamp">MP4</span></button><button class="star'+(f.star?' active':'')+'" title="Избранное">'+icon('heart')+'</button><div class="meta"><strong></strong></div>'
+ el.innerHTML='<button class="thumb"><canvas></canvas><span class="play">'+icon('play')+'</span><span class="stamp">MP4</span></button><button class="star'+(f.star?' active':'')+'" title="'+t('favorite')+'">'+icon('heart')+'</button><div class="meta"><strong></strong></div>'
  const thumb=el.firstChild
  thumb.dataset.url=url(f);thumb.title=f.name
- thumb.setAttribute('aria-label','Открыть клип '+title(f))
+ thumb.setAttribute('aria-label',t('openClip',{title:title(f)}))
  if(mkv(f)){thumb.dataset.mkv='1';thumb.querySelector('.stamp').textContent='MKV'}
  thumb.onclick=()=>openPlayer(f)
  const star=el.querySelector('.star')
- star.setAttribute('aria-label','Избранное')
+ star.setAttribute('aria-label',t('favorite'))
  star.setAttribute('aria-pressed',String(f.star))
  star.onclick=()=>send('star',{name:f.name})
  el.querySelector('strong').textContent=f.name.startsWith('Astra_')?dateTime.format(f.time):title(f)
@@ -187,7 +490,8 @@ function openPlayer(f){
  $('info').textContent=''
  $('mixer').hidden=$('export').hidden=false
  $('copy').hidden=mkv(f)
- $('show').title='Показать '+f.name+' в папке'
+ $('show').title=t('showFile',{name:f.name})
+ $('export').textContent=t('exportMp4')
  $('player').showModal()
  prepareMix()
 }
@@ -198,7 +502,7 @@ function playFile(src){
    if(position>0)v.currentTime=Math.min(position,v.duration)
    if(resume)v.play().catch(()=>{})
  }
- v.onerror=()=>{if(playing)$('info').textContent='Не удалось открыть видео'}
+ v.onerror=()=>{if(playing)$('info').textContent=t('openVideoError')}
  v.src=src
 }
 function resetMovie(){
@@ -210,7 +514,7 @@ function prepareMix(){
  const v=$('movie')
  if(v.readyState){position=v.currentTime;resume=!v.paused}
  resetMovie()
- $('mixHint').textContent='Подготовка звука…'
+ $('mixHint').textContent=t('preparingAudio')
  $('export').disabled=true
  edit.loading=true;paintEdit()
  for(const input of $('tracks').querySelectorAll('input'))input.disabled=true
@@ -234,7 +538,7 @@ function paintTracks(){
  })
 }
 function trackStatus(){
- return !tracks.length?'В клипе нет звука':tracks.length===muted.length?'Дорожки выключены':''
+ return !tracks.length?t('noAudio'):tracks.length===muted.length?t('tracksOff'):''
 }
 function receive(r){
  if(r.cmd==='poster'){
@@ -251,9 +555,9 @@ function receive(r){
  if(r.cmd==='export'){
    exporting=false
    $('export').disabled=$('close').disabled=false
-   $('export').textContent='Экспорт в MP4'
+   $('export').textContent=t('exportMp4')
    $('mixHint').textContent=r.error||trackStatus()
-   if(r.file)$('editStatus').textContent='MP4 сохранён'
+   if(r.file)$('editStatus').textContent=t('mp4Saved')
    paintTracks();paintEdit()
    if(r.file)send('show',{name:r.file})
    return
@@ -270,7 +574,7 @@ function receive(r){
 $('export').onclick=()=>{
  exporting=true
  $('export').disabled=$('close').disabled=true
- $('export').textContent='Экспорт…'
+ $('export').textContent=t('exporting')
  paintTracks();paintEdit()
  const segments=hasCuts()?keptRanges():null
  send('export',{name:playing.name,id:playerId,segments})
@@ -301,6 +605,8 @@ $('refresh').onclick=()=>{lastGrid=null;send('refresh')}
 $('folder').onclick=()=>send('folder')
 $('dismiss').onclick=()=>send('dismiss')
 $('save').onclick=()=>send(state.active?'save':'start')
+$('langRu').onclick=()=>send('lang',{lang:'ru'})
+$('langEn').onclick=()=>send('lang',{lang:'en'})
 document.onvisibilitychange=()=>{if(!document.hidden)next();else $('movie').pause()}
 function page(settings){
  $('library').hidden=settings;$('prefs').hidden=!settings
@@ -319,8 +625,8 @@ for(const n of [15,30,60,120,300]){
  document.querySelector('.quick').append(b)
 }
 function populate(c){
- $('display').replaceChildren(new Option('Основной монитор','primary'),new Option('Все мониторы','all'))
- state.monitors.forEach((d,i)=>$('display').add(new Option('Экран '+(i+1)+' · '+d.w+'×'+d.h,d.name)))
+ $('display').replaceChildren(new Option(t('primaryMonitor'),'primary'),new Option(t('allMonitors'),'all'))
+ state.monitors.forEach((d,i)=>$('display').add(new Option(t('displayN',{i:i+1,w:d.w,h:d.h}),d.name)))
  for(const key of Object.keys(defaults)){
  const v=c[key]
  if(typeof v==='boolean')$(key).checked=v
@@ -357,7 +663,7 @@ function renderApps(){
  $('audioCount').textContent=pickedApps.length+' / '+limit()
  for(const name of pickedApps){
    const chip=document.createElement('button')
-   chip.type='button';chip.className='active';chip.title='Убрать '+name
+   chip.type='button';chip.className='active';chip.title=t('removeApp',{name})
    chip.innerHTML=icon('x');chip.prepend(document.createTextNode(name))
    chip.onclick=()=>toggleApp(name)
    $('picked').append(chip)
@@ -379,8 +685,7 @@ function renderApps(){
  }
  $('addExe').hidden=full||!/^([^\\/:*?"<>|\x00-\x1f])+\.exe$/i.test(q)
    ||[...pickedApps,...names].some(n=>sameApp(n,q))
- $('audioHelp').textContent=full?'Все дорожки заняты. Снимите отметку с одного приложения.':
-   names.length?'':'Запустите приложение и обновите список или введите имя .exe.'
+ $('audioHelp').textContent=full?t('appsFull'):names.length?'':t('appsEmpty')
 }
 $('audioMode').onchange=()=>{
  if($('audioMode').value==='auto')$('container').value='mkv'
@@ -404,9 +709,9 @@ $('appQuery').onkeydown=e=>{
 function estimate(){
  const seconds=+$('seconds').value,rate=+$('mbps').value
  document.querySelectorAll('.quick button').forEach(b=>b.classList.toggle('active',+b.value===seconds))
- $('rate').textContent=rate+' Мбит/с'
+ $('rate').textContent=t('mbpsUnit',{n:rate})
  const quality=$('quality')
- quality.textContent=$('encoder').value==='cpu'?'x264 использует процессор и может снизить FPS в игре.':''
+ quality.textContent=$('encoder').value==='cpu'?t('cpuWarning'):''
  quality.hidden=!quality.textContent
 }
 $('options').oninput=estimate
@@ -420,12 +725,12 @@ $('options').onsubmit=e=>{
  e.preventDefault()
  const config={audio:$('audioMode').value!=='off',selected_only:$('audioMode').value==='selected',auto_tracks:$('audioMode').value==='auto',audio_apps:pickedApps}
  if(config.selected_only&&pickedApps.length>limit()){
-   $('audioHelp').textContent='Можно выбрать до '+limit()+' приложений для этого формата.'
+   $('audioHelp').textContent=t('pickLimit',{n:limit()})
    $('audioHelp').scrollIntoView({block:'nearest'})
    return
  }
  if(config.selected_only&&!pickedApps.length){
-   $('audioHelp').textContent='Выберите приложение или выключите звук.'
+   $('audioHelp').textContent=t('pickRequired')
    $('appQuery').focus()
    return
  }
@@ -509,7 +814,7 @@ function paintEdit(){
  $('export').disabled=inactive||selecting
  $('editEnd').textContent=formatPosition(edit.duration)
  const durationAfter=keptRanges().reduce((sum,[a,b])=>sum+b-a,0)
- $('editDuration').textContent=hasCuts()?formatPosition(durationAfter)+' после монтажа':''
+ $('editDuration').textContent=hasCuts()?t('durationAfter',{time:formatPosition(durationAfter)}):''
  for(const [id,[key,isCut]] of Object.entries(handles)){
   const button=$(id)
   const value=isCut?(edit.selection?.[key]??0):edit[key]
@@ -563,7 +868,7 @@ function pointerTime(clientX){
 function finishTrim(before){
  if(!keptRanges().length){
   restore(before)
-  $('editHint').textContent='Оставьте хотя бы 0,1 с видео'
+  $('editHint').textContent=t('minSegmentHint')
   paintEdit()
  }else{
   $('editHint').textContent=''
@@ -619,7 +924,7 @@ function beginCut(t){
  const a=clamp(t-width/2,edit.start,edit.end-width)
  edit.selection=[a,a+width]
  seekTo(t)
- $('editHint').textContent='Перетащите оранжевые границы и подтвердите вырез.'
+ $('editHint').textContent=t('cutHint')
  paintEdit()
  $('cutStartHandle').focus({preventScroll:true})
 }
@@ -642,7 +947,7 @@ $('applyCut').onclick=()=>{
  }
  if(!keptRanges().length||edit.cuts.length>31){
   edit.cuts=before[2]
-  $('editHint').textContent='Оставьте хотя бы 0,1 с видео. Можно сделать до 31 выреза.'
+  $('editHint').textContent=t('cutLimitHint')
   return
  }
  cancelCut()
@@ -683,7 +988,7 @@ for(const [id,key] of [['menuStart','start'],['menuEnd','end']]){
  }
 }
 $('saveEdits').onclick=()=>{
- $('editStatus').textContent='Сохранение…'
+ $('editStatus').textContent=t('savingEdits')
  send('save_edit',{name:playing.name,edit:{muted,start:edit.start,end:edit.end,cuts:edit.cuts}})
 }
 function skipRemoved(){

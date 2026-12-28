@@ -221,8 +221,8 @@ pub fn run() -> Result<()> {
                 DispatchMessageW(&msg);
             } else if msg.hwnd == hwnd && msg.message == WM_TIMER {
                 app.poll();
-                if let Some((sound, target)) = app.take_saved_feedback() {
-                    feedback.show(sound, target);
+                if let Some((sound, target, en)) = app.take_saved_feedback() {
+                    feedback.show(sound, target, en);
                 }
             } else if msg.hwnd == hwnd && msg.message == WM_CLOSE && app.busy() {
                 app.handle(serde_json::json!({"cmd":"wait"}));

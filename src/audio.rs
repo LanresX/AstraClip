@@ -138,11 +138,11 @@ pub struct Source<'a> {
     pub settings: Value,
 }
 impl Source<'_> {
-    pub fn title(&self) -> &str {
+    pub fn title(&self, en: bool) -> &str {
         self.app.unwrap_or(if self.kind == "wasapi_input_capture" {
-            "Микрофон"
+            crate::model::tr(en, "Микрофон", "Microphone")
         } else {
-            "Системный звук"
+            crate::model::tr(en, "Системный звук", "System sound")
         })
     }
 }

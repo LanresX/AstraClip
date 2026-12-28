@@ -201,7 +201,7 @@ impl Obs {
         }
     }
 
-    fn module(&self, id: &str) -> Result<(), String> {
+    fn module(&self, id: &str, en: bool) -> Result<(), String> {
         unsafe {
             let dll = cs(&format!("../../obs-plugins/64bit/{id}.dll"));
             let data = cs(&format!("../../data/obs-plugins/{id}"));
@@ -209,7 +209,11 @@ impl Obs {
             if (self.obs_open_module)(&mut m, dll.as_ptr(), data.as_ptr()) != 0
                 || !(self.obs_init_module)(m)
             {
-                return Err(format!("Не удалось загрузить модуль OBS {id}"));
+                return Err(if en {
+                    format!("Could not load OBS module {id}")
+                } else {
+                    format!("Не удалось загрузить модуль OBS {id}")
+                });
             }
             Ok(())
         }
@@ -218,19 +222,29 @@ impl Obs {
         unsafe { (self.obs_data_create_from_json)(cs(&v.to_string()).as_ptr()) }
     }
     fn source(&self, id: &str, name: &str, settings: Value) -> Result<Ptr, String> {
+        let en = env_en();
         unsafe {
             let key = cs(id);
             let latest = (self.obs_get_latest_input_type_id)(key.as_ptr());
             if latest.is_null() {
-                return Err(format!("Нет источника {id}"));
+                return Err(if en {
+                    format!("Missing OBS source {id}")
+                } else {
+                    format!("Нет источника {id}")
+                });
             }
             let data = self.data(settings);
             let src = (self.obs_source_create)(latest, cs(name).as_ptr(), data, nil());
             (self.obs_data_release)(data);
-            check(src, &format!("Ошибка источника {id}"))
+            let msg = if en {
+                format!("OBS source error for {id}")
+            } else {
+                format!("Ошибка источника {id}")
+            };
+            check(src, &msg)
         }
     }
-    fn record(&self, c: &Config, dir: &Path, demo: bool) -> Result<(), String> {
+    fn record(&self, c: &Config, dir: &Path, demo: bool, en: bool) -> Result<(), String> {
         let screens = if demo {
             vec![Display {
                 name: "Demo".into(),
@@ -243,7 +257,7 @@ impl Obs {
         } else {
             displays()
         };
-        let (screens, [bw, bh, w, h]) = layout(c, screens)?;
+        let (screens, [bw, bh, w, h]) = layout(c, screens, en)?;
         unsafe {
             (self.obs_add_data_path)(c"../../data/libobs/".as_ptr());
             let video = Video {
@@ -262,30 +276,34 @@ impl Obs {
                 scale: 2,
             };
             if !(self.obs_reset_audio)(&[48000, 2]) {
-                return Err("Не удалось включить звук".into());
+                return Err(tr(en, "Не удалось включить звук", "Could not start audio").into());
             }
             let status = (self.obs_reset_video)(&video);
             if status != 0 {
-                return Err(format!("Direct3D 11 не запустился ({status})"));
+                return Err(if en {
+                    format!("Direct3D 11 failed to start ({status})")
+                } else {
+                    format!("Direct3D 11 не запустился ({status})")
+                });
             }
-            self.module("obs-ffmpeg")?;
+            self.module("obs-ffmpeg", en)?;
             if demo {
-                self.module("image-source")?
+                self.module("image-source", en)?
             } else {
-                self.module("win-capture")?;
+                self.module("win-capture", en)?;
             }
             let auto = c.automatic_tracks() && !demo;
             if auto || (!demo && c.mic) || c.selected_only || (!demo && c.audio) {
-                self.module("win-wasapi")?
+                self.module("win-wasapi", en)?
             }
             if c.encoder == "auto" || c.encoder == "nvenc" {
-                let _ = self.module("obs-nvenc");
+                let _ = self.module("obs-nvenc", en);
             }
             if c.encoder == "auto" || c.encoder == "qsv" {
-                let _ = self.module("obs-qsv11");
+                let _ = self.module("obs-qsv11", en);
             }
             if c.encoder == "cpu" {
-                self.module("obs-x264")?
+                self.module("obs-x264", en)?
             }
             (self.obs_post_load_modules)();
             let mut encoders = vec![];
@@ -300,10 +318,10 @@ impl Obs {
                 ("qsv", "obs_qsv11_v2", "Intel QSV"),
                 ("cpu", "obs_x264", "x264 · CPU"),
             ];
-            let (_,codec,title)=opts.into_iter().find(|(k,id,_)|(c.encoder==*k||(c.encoder=="auto"&&*k!="cpu"))&&encoders.iter().any(|s|s==id)).ok_or("Кодировщик H.264 недоступен. Проверьте драйвер или выберите x264 в настройках.")?;
+            let (_,codec,title)=opts.into_iter().find(|(k,id,_)|(c.encoder==*k||(c.encoder=="auto"&&*k!="cpu"))&&encoders.iter().any(|s|s==id)).ok_or_else(|| tr(en, "Кодировщик H.264 недоступен. Проверьте драйвер или выберите x264 в настройках.", "H.264 encoder is unavailable. Check your driver or choose x264 in Settings."))?;
             let scene = check(
                 (self.obs_scene_create_private)(c"Desktop".as_ptr()),
-                "Ошибка создания сцены",
+                tr(en, "Ошибка создания сцены", "Could not create scene"),
             )?;
             let mut sources = vec![];
             for d in screens {
@@ -318,7 +336,7 @@ impl Obs {
                 };
                 let item = check(
                     (self.obs_scene_add)(scene, src),
-                    "Не удалось добавить монитор",
+                    tr(en, "Не удалось добавить монитор", "Could not add monitor"),
                 )?;
                 (self.obs_sceneitem_set_pos)(item, &[d.x as f32, d.y as f32]);
                 sources.push(src);
@@ -333,7 +351,7 @@ impl Obs {
                     continue;
                 }
                 let index = if c.container == "mkv" {
-                    tracks.push(route.title().to_owned());
+                    tracks.push(route.title(en).to_owned());
                     tracks.len() - 1
                 } else { 0 };
                 let s = self.source(route.kind, route.app.unwrap_or(route.kind), route.settings)?;
@@ -352,7 +370,11 @@ impl Obs {
             }
             // OBS needs an audio encoder on replay outputs, including silent clips.
             if tracks.is_empty() {
-                tracks.push(if !c.audio && !c.mic {"Тишина"} else {"Общий звук"}.to_owned());
+                tracks.push(if !c.audio && !c.mic {
+                    tr(en, "Тишина", "Silence")
+                } else {
+                    tr(en, "Общий звук", "Mixed audio")
+                }.to_owned());
             }
             let settings=self.data(json!({"directory":dir,"format":"Astra_%CCYY-%MM-%DD_%hh-%mm-%ss","extension":c.container,"max_time_sec":c.seconds,"max_size_mb":(c.mbps+1)*c.seconds/6+32}));
             let out = (self.obs_output_create)(
@@ -362,7 +384,7 @@ impl Obs {
                 nil(),
             );
             (self.obs_data_release)(settings);
-            check(out, "Нет буфера OBS")?;
+            check(out, tr(en, "Нет буфера OBS", "Could not create OBS replay buffer"))?;
             let mut video_options =
                 json!({"rate_control":"CBR","bitrate":c.mbps*1000,"keyint_sec":1});
             if codec == "obs_x264" {
@@ -375,7 +397,7 @@ impl Obs {
             let ve =
                 (self.obs_video_encoder_create)(cs(codec).as_ptr(), c"H264".as_ptr(), vs, nil());
             (self.obs_data_release)(vs);
-            check(ve, "Ошибка создания H.264")?;
+            check(ve, tr(en, "Ошибка создания H.264", "Could not create H.264 encoder"))?;
             (self.obs_encoder_set_video)(ve, (self.obs_get_video)());
             (self.obs_output_set_video_encoder)(out, ve);
             (self.obs_encoder_release)(ve);
@@ -385,7 +407,7 @@ impl Obs {
                     c"ffmpeg_aac".as_ptr(), cs(label).as_ptr(), audio, index, nil(),
                 );
                 (self.obs_data_release)(audio);
-                check(ae, "Ошибка создания AAC")?;
+                check(ae, tr(en, "Ошибка создания AAC", "Could not create AAC encoder"))?;
                 (self.obs_encoder_set_audio)(ae, (self.obs_get_audio)());
                 (self.obs_output_set_audio_encoder)(out, ae, index);
                 (self.obs_encoder_release)(ae);
@@ -398,11 +420,13 @@ impl Obs {
             );
             let result = if (self.obs_output_start)(out) {
                 let automatic = auto.then_some((first_auto_track, Duration::from_secs((c.seconds + 3).into())));
-                self.control(out, &sources, &apps, &format!("{title} · {w}×{h}"), automatic)
+                self.control(out, &sources, &apps, &format!("{title} · {w}×{h}"), automatic, en)
             } else {
-                Err(format!(
-                    "{title} не запустился. Снизьте разрешение или выберите другой кодировщик."
-                ))
+                Err(if en {
+                    format!("{title} failed to start. Lower the resolution or choose another encoder.")
+                } else {
+                    format!("{title} не запустился. Снизьте разрешение или выберите другой кодировщик.")
+                })
             };
             if (self.obs_output_active)(out) {
                 (self.obs_output_force_stop)(out);
@@ -413,7 +437,7 @@ impl Obs {
         }
     }
     fn control(&self, out: Ptr, sources: &[Ptr], apps: &[(&str, Ptr)], title: &str,
-        automatic: Option<(usize, Duration)>) -> Result<(), String> {
+        automatic: Option<(usize, Duration)>, en: bool) -> Result<(), String> {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -437,7 +461,7 @@ impl Obs {
         loop {
             unsafe {
                 if !(self.obs_output_active)(out) {
-                    return Err("Кодировщик остановился".into());
+                    return Err(tr(en, "Кодировщик остановился", "Encoder stopped").into());
                 }
                 if Instant::now() >= next_check && (!apps.is_empty() || automatic.is_some()) {
                     next_check = Instant::now() + Duration::from_millis(800);
@@ -465,7 +489,7 @@ impl Obs {
                 if ready && !visible {
                     if missing.get_or_insert_with(Instant::now).elapsed().as_secs() > 12 {
                         return Err(
-                            "Захват экрана прервался. Проверьте подключение монитора."
+                            tr(en, "Захват экрана прервался. Проверьте подключение монитора.", "Screen capture stopped. Check your monitor connection.")
                                 .into(),
                         );
                     }
@@ -477,7 +501,7 @@ impl Obs {
                         ready = true;
                         event(&format!("ready {title}"));
                     } else if start.elapsed().as_secs() > 12 {
-                        return Err("Нет кадров. Смените метод захвата или проверьте доступ к экрану.".into());
+                        return Err(tr(en, "Нет кадров. Смените метод захвата или проверьте доступ к экрану.", "No frames captured. Switch capture method or check screen access.").into());
                     }
                 }
                 if SAVED.swap(false, Ordering::AcqRel) {
@@ -517,13 +541,14 @@ impl Obs {
     }
 }
 pub fn run(c: &Config, dir: &Path, demo: bool) -> Result<(), String> {
+    let en = env_en();
     if !c.valid() {
-        return Err("Некорректные настройки".into());
+        return Err(tr(en, "Некорректные настройки", "Invalid settings").into());
     }
     unsafe {
         let lib = Obs::load().map_err(|e| format!("OBS Studio 32 · {e}"))?;
         if (lib.obs_get_version)() >> 24 != 32 {
-            return Err("Требуется OBS Studio 32.x".into());
+            return Err(tr(en, "Требуется OBS Studio 32.x", "OBS Studio 32.x is required").into());
         }
         let cache = std::env::current_exe()
             .map_err(|e| e.to_string())?
@@ -534,9 +559,9 @@ pub fn run(c: &Config, dir: &Path, demo: bool) -> Result<(), String> {
             cs(&cache.to_string_lossy()).as_ptr(),
             nil(),
         ) {
-            return Err("Не удалось запустить OBS".into());
+            return Err(tr(en, "Не удалось запустить OBS", "Could not start OBS").into());
         }
-        let result = lib.record(c, dir, demo);
+        let result = lib.record(c, dir, demo, en);
         // Release scene items and wait for deferred source destruction before tearing down D3D.
         for i in 0..audio::CHANNELS {
             (lib.obs_set_output_source)(i, nil());

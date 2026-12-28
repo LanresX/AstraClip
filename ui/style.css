@@ -98,11 +98,30 @@ kbd {
 }
 .rail nav button.on { background: var(--hover); border-color: #3a3e43; color: var(--text); font-weight: 600; }
 .railFiles { display: grid; gap: 4px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+.langSwitch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: auto;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.langSwitch button {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.langSwitch button.on { background: var(--hover); color: var(--text); }
 #capture {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin-top: auto;
+  margin-top: 8px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -410,14 +429,16 @@ dialog::backdrop { background: #07090bd7; }
 }
 @media (max-width: 620px) {
   .workspace { display: block; }
-  .rail { position: static; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px 12px; }
+  .rail { position: static; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px 12px; }
   .brand { margin: 0; font-size: 16px; }
   .rail nav { display: flex; justify-content: flex-end; }
   .rail nav button { min-height: 32px; padding: 0 8px; font-size: 13px; }
   .rail nav i { display: none; }
   .railFiles { margin: 0; padding: 0; border: 0; }
   .railFiles button { width: 36px; font-size: 0; gap: 0; padding: 0; justify-content: center; }
-  #capture { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; }
+  .langSwitch { margin: 0; }
+  .langSwitch button { min-height: 28px; padding: 0 6px; }
+  #capture { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 0; padding: 8px; }
   main { padding: 20px 12px; }
   .pageHead { margin-bottom: 16px; }
   h1 { font-size: 26px; }

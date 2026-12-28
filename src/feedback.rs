@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::{
     Win32::{
         Foundation::*,
@@ -14,6 +15,7 @@ const HEIGHT: i32 = 48;
 const HIDE_TIMER: usize = 1;
 const VISIBLE_MS: u32 = 2400;
 static SAVE_SOUND: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/saved.wav"));
+static USE_EN: AtomicBool = AtomicBool::new(false);
 
 pub struct SaveFeedback {
     window: HWND,
@@ -42,7 +44,8 @@ impl SaveFeedback {
         }
     }
 
-    pub fn show(&self, sound: bool, target: HWND) {
+    pub fn show(&self, sound: bool, target: HWND, en: bool) {
+        USE_EN.store(en, Ordering::Release);
         unsafe {
             let foreground = if IsWindow(Some(target)).as_bool() { target } else { GetForegroundWindow() };
             if sound {
@@ -206,7 +209,8 @@ fn draw(hwnd: HWND, dc: HDC) {
         );
         let previous_font = SelectObject(dc, HGDIOBJ(font.0));
         SetTextColor(dc, rgb(240, 242, 243));
-        let mut title: Vec<u16> = "Клип сохранён".encode_utf16().collect();
+        let label = crate::model::tr(USE_EN.load(Ordering::Acquire), "Клип сохранён", "Clip saved");
+        let mut title: Vec<u16> = label.encode_utf16().collect();
         DrawTextW(dc, &mut title, &mut row, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         SelectObject(dc, previous_font);
         let _ = DeleteObject(HGDIOBJ(font.0));

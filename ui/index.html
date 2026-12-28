@@ -14,88 +14,92 @@
     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2.2"><path d="M11 4H4v20h7M17 4h7v20h-7"/><path d="M11 10v8l7-4Z" fill="currentColor" stroke-width="1.4"/></svg>
     <span>AstraClip</span>
   </div>
-  <nav aria-label="Разделы">
-    <button id="home" class="on" aria-current="page"><i data-i="grid"></i>Клипы</button>
-    <button id="settings"><i data-i="sliders"></i>Настройки</button>
+  <nav data-ta="sectionsAria" aria-label="Разделы">
+    <button id="home" class="on" aria-current="page"><i data-i="grid"></i><span data-t="clips">Клипы</span></button>
+    <button id="settings"><i data-i="sliders"></i><span data-t="settings">Настройки</span></button>
   </nav>
   <div class="railFiles">
-    <button id="folder"><i data-i="folder"></i>Папка клипов</button>
+    <button id="folder"><i data-i="folder"></i><span data-t="clipsFolder">Папка клипов</span></button>
   </div>
-  <section id="capture" aria-label="Запись">
+  <div class="langSwitch" role="group" data-ta="langAria" aria-label="Язык интерфейса">
+    <button type="button" id="langRu" class="on" aria-pressed="true">RU</button>
+    <button type="button" id="langEn" aria-pressed="false">EN</button>
+  </div>
+  <section id="capture" data-ta="captureAria" aria-label="Запись">
     <div class="captureStatus"><b id="light"></b><strong id="headline" role="status">Подключение…</strong></div>
-    <button id="save" class="primary" aria-label="Сохранить клип" disabled>Сохранить <kbd>F8</kbd></button>
+    <button id="save" class="primary" data-ta="saveClipAria" aria-label="Сохранить клип" disabled>Сохранить <kbd>F8</kbd></button>
   </section>
 </aside>
 <main>
-  <div id="warning" role="alert" hidden><span></span><button class="iconButton" id="dismiss" aria-label="Закрыть"><i data-i="x"></i></button></div>
+  <div id="warning" role="alert" hidden><span></span><button class="iconButton" id="dismiss" data-ta="close" aria-label="Закрыть"><i data-i="x"></i></button></div>
   <section id="library" aria-labelledby="libraryTitle">
-    <header class="pageHead"><h1 id="libraryTitle">Клипы</h1></header>
+    <header class="pageHead"><h1 id="libraryTitle" data-t="clips">Клипы</h1></header>
     <div class="libraryTools">
-      <div class="search"><i data-i="search"></i><input type="search" id="query" placeholder="Поиск по имени или дате" aria-label="Поиск клипов"></div>
-      <button id="favorite" class="plain" aria-label="Избранные клипы" aria-pressed="false"><i data-i="heart"></i><span>Избранные</span></button>
+      <div class="search"><i data-i="search"></i><input type="search" id="query" data-tp="searchPlaceholder" data-ta="searchAria" placeholder="Поиск по имени или дате" aria-label="Поиск клипов"></div>
+      <button id="favorite" class="plain" data-ta="favoritesAria" aria-label="Избранные клипы" aria-pressed="false"><i data-i="heart"></i><span data-t="favorites">Избранные</span></button>
       <div class="viewTools">
-        <button id="sort" class="plain" title="Изменить порядок"><i data-i="sort"></i><span>Сначала новые</span></button>
-        <button id="refresh" class="iconButton" title="Обновить список" aria-label="Обновить список"><i data-i="refresh"></i></button>
+        <button id="sort" class="plain" data-tt="sortTitle" title="Изменить порядок"><i data-i="sort"></i><span>Сначала новые</span></button>
+        <button id="refresh" class="iconButton" data-tt="refreshList" data-ta="refreshList" title="Обновить список" aria-label="Обновить список"><i data-i="refresh"></i></button>
       </div>
     </div>
     <div id="grid"></div>
     <div id="empty" hidden><div class="emptyIcon"><i data-i="film"></i></div><h2></h2><p></p></div>
   </section>
   <section id="prefs" aria-labelledby="prefsTitle" hidden>
-    <header class="pageHead"><h1 id="prefsTitle">Настройки</h1><button class="plain" id="reset">По умолчанию</button></header>
+    <header class="pageHead"><h1 id="prefsTitle" data-t="settings">Настройки</h1><button class="plain" id="reset" data-t="resetDefaults">По умолчанию</button></header>
     <form id="options">
       <div class="settingsToolbar">
-        <nav aria-label="Группы настроек">
-          <button type="button" class="plain" data-section="videoSettings">Видео</button>
-          <button type="button" class="plain" data-section="replaySettings">Откат</button>
-          <button type="button" class="plain" data-section="audioSettings">Звук</button>
+        <nav data-ta="settingsGroupsAria" aria-label="Группы настроек">
+          <button type="button" class="plain" data-section="videoSettings" data-t="video">Видео</button>
+          <button type="button" class="plain" data-section="replaySettings" data-t="replay">Откат</button>
+          <button type="button" class="plain" data-section="audioSettings" data-t="audio">Звук</button>
         </nav>
-        <div class="settingsActions"><button type="button" class="plain" id="back">Отмена</button><button class="primary" id="apply">Сохранить</button></div>
+        <div class="settingsActions"><button type="button" class="plain" id="back" data-t="cancel">Отмена</button><button class="primary" id="apply" data-t="saveBtn">Сохранить</button></div>
       </div>
       <section class="settingsSection" id="videoSettings" aria-labelledby="videoTitle">
-        <div class="sectionIntro"><h2 id="videoTitle">Видео</h2><p id="quality"></p></div>
+        <div class="sectionIntro"><h2 id="videoTitle" data-t="video">Видео</h2><p id="quality"></p></div>
         <div class="fields">
-          <label>Экран<select id="display"></select></label>
-          <label>Метод захвата<select id="method"><option value="0">Автоматически</option><option value="1">DXGI</option><option value="2">Windows Graphics Capture</option></select></label>
-          <label>Разрешение<select id="height"><option value="0">Исходное</option><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></label>
-          <label>Частота кадров<select id="fps"><option>24</option><option>30</option><option>48</option><option>60</option><option>90</option><option>120</option></select></label>
-          <label>Кодирование H.264<select id="encoder"><option value="auto">Автовыбор видеокарты</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu">x264 (процессор)</option></select></label>
-          <label class="rateField"><span>Битрейт</span><span class="rangeControl"><input type="range" id="mbps" min="2" max="80" aria-label="Битрейт"><output id="rate"></output></span></label>
-          <label>Показывать курсор<input type="checkbox" id="cursor"></label>
+          <label><span data-t="display">Экран</span><select id="display"></select></label>
+          <label><span data-t="captureMethod">Метод захвата</span><select id="method"><option value="0" data-t="auto">Автоматически</option><option value="1">DXGI</option><option value="2">Windows Graphics Capture</option></select></label>
+          <label><span data-t="resolution">Разрешение</span><select id="height"><option value="0" data-t="nativeRes">Исходное</option><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></label>
+          <label><span data-t="fps">Частота кадров</span><select id="fps"><option>24</option><option>30</option><option>48</option><option>60</option><option>90</option><option>120</option></select></label>
+          <label><span data-t="h264Encoding">Кодирование H.264</span><select id="encoder"><option value="auto" data-t="encoderAuto">Автовыбор видеокарты</option><option value="amf">AMD AMF</option><option value="nvenc">NVIDIA NVENC</option><option value="qsv">Intel Quick Sync</option><option value="cpu" data-t="encoderCpu">x264 (процессор)</option></select></label>
+          <label class="rateField"><span data-t="bitrate">Битрейт</span><span class="rangeControl"><input type="range" id="mbps" min="2" max="80" data-ta="bitrate" aria-label="Битрейт"><output id="rate"></output></span></label>
+          <label><span data-t="showCursor">Показывать курсор</span><input type="checkbox" id="cursor"></label>
         </div>
       </section>
       <section class="settingsSection" id="replaySettings" aria-labelledby="replayTitle">
-        <div class="sectionIntro"><h2 id="replayTitle">Откат</h2></div>
+        <div class="sectionIntro"><h2 id="replayTitle" data-t="replay">Откат</h2></div>
         <div class="fields">
-          <label>Формат клипа<select id="container"><option value="mkv">MKV с отдельными дорожками</option><option value="mp4">MP4 с общим звуком</option></select></label>
-          <label>Длина буфера, с<input id="seconds" type="number" min="5" max="300" required></label>
-          <div class="quick" aria-label="Готовые варианты длительности"></div>
-          <label>Клавиша сохранения<select id="key"></select></label>
-          <label>Добавить Ctrl + Shift<input type="checkbox" id="key_combo"></label>
+          <label><span data-t="clipFormat">Формат клипа</span><select id="container"><option value="mkv" data-t="formatMkv">MKV с отдельными дорожками</option><option value="mp4" data-t="formatMp4">MP4 с общим звуком</option></select></label>
+          <label><span data-t="bufferLength">Длина буфера, с</span><input id="seconds" type="number" min="5" max="300" required></label>
+          <div class="quick" data-ta="quickDurAria" aria-label="Готовые варианты длительности"></div>
+          <label><span data-t="saveKey">Клавиша сохранения</span><select id="key"></select></label>
+          <label><span data-t="addCombo">Добавить Ctrl + Shift</span><input type="checkbox" id="key_combo"></label>
           <p id="shortcutStatus" class="fieldHelp"></p>
         </div>
       </section>
       <section class="settingsSection" id="audioSettings" aria-labelledby="audioTitle">
-        <div class="sectionIntro"><h2 id="audioTitle">Звук</h2><p id="audioCaptureStatus" role="status" hidden></p></div>
+        <div class="sectionIntro"><h2 id="audioTitle" data-t="audio">Звук</h2><p id="audioCaptureStatus" role="status" hidden></p></div>
         <div class="fields">
-          <label>Звук приложений<select id="audioMode">
-            <option value="auto">Отдельные дорожки (авто)</option>
-            <option value="system">Весь системный звук</option>
-            <option value="selected">Только выбранные</option>
-            <option value="off">Выключен</option>
+          <label><span data-t="appAudio">Звук приложений</span><select id="audioMode">
+            <option value="auto" data-t="audioAuto">Отдельные дорожки (авто)</option>
+            <option value="system" data-t="audioSystem">Весь системный звук</option>
+            <option value="selected" data-t="audioSelected">Только выбранные</option>
+            <option value="off" data-t="audioOff">Выключен</option>
           </select></label>
           <div class="appPicker" id="audioPicker" hidden>
-            <div class="pickerHead"><h3>Приложения</h3><output id="audioCount"></output><button type="button" class="iconButton" id="scanApps" title="Обновить список" aria-label="Обновить список приложений"><i data-i="refresh"></i></button></div>
+            <div class="pickerHead"><h3 data-t="appsTitle">Приложения</h3><output id="audioCount"></output><button type="button" class="iconButton" id="scanApps" data-tt="refreshList" data-ta="refreshApps" title="Обновить список" aria-label="Обновить список приложений"><i data-i="refresh"></i></button></div>
             <div id="picked"></div>
             <div class="appTools">
-              <div class="search"><i data-i="search"></i><input type="search" id="appQuery" maxlength="255" autocomplete="off" placeholder="Найти приложение или ввести .exe" aria-label="Имя приложения"></div>
-              <button type="button" class="plain" id="addExe" hidden>Добавить</button>
+              <div class="search"><i data-i="search"></i><input type="search" id="appQuery" maxlength="255" autocomplete="off" data-tp="appPlaceholder" data-ta="appNameAria" placeholder="Найти приложение или ввести .exe" aria-label="Имя приложения"></div>
+              <button type="button" class="plain" id="addExe" data-t="addBtn" hidden>Добавить</button>
             </div>
             <div id="appList"></div>
             <p id="audioHelp" role="status"></p>
           </div>
-          <label>Микрофон<input type="checkbox" id="mic"></label>
-          <label>Сигнал сохранения<input type="checkbox" id="save_sound"></label>
+          <label><span data-t="mic">Микрофон</span><input type="checkbox" id="mic"></label>
+          <label><span data-t="saveSound">Сигнал сохранения</span><input type="checkbox" id="save_sound"></label>
         </div>
       </section>
       <p id="hint"></p>
@@ -107,58 +111,58 @@
   <header class="playerHead">
     <div class="clipHeading"><h2 id="clipname"></h2><span id="info" role="status"></span></div>
     <div class="playerActions">
-      <button class="iconButton" id="like" title="Избранное" aria-label="Избранное" aria-pressed="false"></button>
-      <button class="iconButton" id="show" title="Показать исходник в папке" aria-label="Показать исходник в папке"><i data-i="folder"></i></button>
-      <button class="iconButton" id="copy" title="Копировать исходник" aria-label="Копировать исходник"><i data-i="copy"></i></button>
-      <button class="iconButton" id="close" title="Закрыть" aria-label="Закрыть"><i data-i="x"></i></button>
+      <button class="iconButton" id="like" data-tt="favorite" data-ta="favorite" title="Избранное" aria-label="Избранное" aria-pressed="false"></button>
+      <button class="iconButton" id="show" data-tt="showSource" data-ta="showSource" title="Показать исходник в папке" aria-label="Показать исходник в папке"><i data-i="folder"></i></button>
+      <button class="iconButton" id="copy" data-tt="copySource" data-ta="copySource" title="Копировать исходник" aria-label="Копировать исходник"><i data-i="copy"></i></button>
+      <button class="iconButton" id="close" data-tt="close" data-ta="close" title="Закрыть" aria-label="Закрыть"><i data-i="x"></i></button>
     </div>
   </header>
   <div class="editWorkspace">
     <div class="editMain">
       <div class="previewStage"><video controls playsinline id="movie"></video></div>
-      <section id="editor" aria-label="Монтаж клипа">
+      <section id="editor" data-ta="editorAria" aria-label="Монтаж клипа">
         <div class="editHeader">
-          <h3>Монтаж</h3><span id="editDuration"></span>
-          <label class="editPreview">Учитывать вырезы<input id="editPreview" type="checkbox" checked></label>
+          <h3 data-t="editing">Монтаж</h3><span id="editDuration"></span>
+          <label class="editPreview"><span data-t="previewCuts">Учитывать вырезы</span><input id="editPreview" type="checkbox" checked></label>
         </div>
-        <div id="timeline" title="Перетащите края для обрезки или нажмите правой кнопкой мыши, чтобы вырезать фрагмент">
+        <div id="timeline" data-tt="timelineTitle" title="Перетащите края для обрезки или нажмите правой кнопкой мыши, чтобы вырезать фрагмент">
           <div id="timelineTrack">
             <div id="editSegments"></div>
             <div id="cutSelection" hidden></div>
-            <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Позиция в клипе">
-            <button class="trimHandle" type="button" id="startHandle" role="slider" aria-label="Начало клипа"></button>
-            <button class="trimHandle" type="button" id="endHandle" role="slider" aria-label="Конец клипа"></button>
-            <button class="trimHandle cutHandle" type="button" id="cutStartHandle" role="slider" aria-label="Начало выреза" hidden></button>
-            <button class="trimHandle cutHandle" type="button" id="cutEndHandle" role="slider" aria-label="Конец выреза" hidden></button>
+            <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" data-ta="scrubAria" aria-label="Позиция в клипе">
+            <button class="trimHandle" type="button" id="startHandle" role="slider" data-ta="startHandle" aria-label="Начало клипа"></button>
+            <button class="trimHandle" type="button" id="endHandle" role="slider" data-ta="endHandle" aria-label="Конец клипа"></button>
+            <button class="trimHandle cutHandle" type="button" id="cutStartHandle" role="slider" data-ta="cutStartHandle" aria-label="Начало выреза" hidden></button>
+            <button class="trimHandle cutHandle" type="button" id="cutEndHandle" role="slider" data-ta="cutEndHandle" aria-label="Конец выреза" hidden></button>
           </div>
         </div>
         <div class="editMarks"><output id="editPosition">0:00.00</output><span id="editEnd"></span></div>
         <div class="editTools">
-          <button class="plain" id="beginCut">Вырезать фрагмент</button>
-          <button class="plain" id="applyCut" hidden>Подтвердить вырез</button>
-          <button class="plain" id="cancelCut" hidden>Отмена</button>
+          <button class="plain" id="beginCut" data-t="cutSegment">Вырезать фрагмент</button>
+          <button class="plain" id="applyCut" data-t="confirmCut" hidden>Подтвердить вырез</button>
+          <button class="plain" id="cancelCut" data-t="cancel" hidden>Отмена</button>
           <div class="spacer"></div>
-          <button id="undoEdit" class="plain">Отменить</button>
-          <button id="resetEdit" class="plain">Сбросить</button>
+          <button id="undoEdit" class="plain" data-t="undo">Отменить</button>
+          <button id="resetEdit" class="plain" data-t="reset">Сбросить</button>
         </div>
         <p id="editHint" role="status"></p>
       </section>
     </div>
     <section id="mixer" aria-labelledby="mixerTitle" hidden>
-      <h3 id="mixerTitle">Дорожки</h3>
+      <h3 id="mixerTitle" data-t="tracks">Дорожки</h3>
       <div id="tracks"></div>
       <p id="mixHint" role="status"></p>
     </section>
   </div>
   <footer class="playerFoot">
     <span id="editStatus" role="status"></span>
-    <button class="plain" id="saveEdits">Сохранить правки</button>
-    <button class="primary" id="export" hidden>Экспорт в MP4</button>
+    <button class="plain" id="saveEdits" data-t="saveEdits">Сохранить правки</button>
+    <button class="primary" id="export" data-t="exportMp4" hidden>Экспорт в MP4</button>
   </footer>
-  <div id="editMenu" aria-label="Действия на шкале" hidden>
-    <button id="menuCut">Вырезать здесь…</button>
-    <button id="menuStart">Обрезать до этой точки</button>
-    <button id="menuEnd">Обрезать после этой точки</button>
+  <div id="editMenu" data-ta="timelineMenuAria" aria-label="Действия на шкале" hidden>
+    <button id="menuCut" data-t="cutHere">Вырезать здесь…</button>
+    <button id="menuStart" data-t="trimBefore">Обрезать до этой точки</button>
+    <button id="menuEnd" data-t="trimAfter">Обрезать после этой точки</button>
   </div>
 </dialog>
 <div id="toast" hidden role="status"></div>

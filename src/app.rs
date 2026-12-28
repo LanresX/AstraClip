@@ -14,12 +14,27 @@ use std::{
 use windows::Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::GetForegroundWindow};
 use crate::hotkey::Hotkey;
 
-#[derive(Default, Serialize, Deserialize)]
+fn default_lang() -> String {
+    "ru".into()
+}
+#[derive(Serialize, Deserialize)]
 struct Prefs {
     config: Config,
     stars: BTreeSet<String>,
     #[serde(default)]
     edits: BTreeMap<String, ClipEdit>,
+    #[serde(default = "default_lang")]
+    lang: String,
+}
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            config: Config::default(),
+            stars: BTreeSet::new(),
+            edits: BTreeMap::new(),
+            lang: default_lang(),
+        }
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct ClipEdit {
@@ -63,6 +78,7 @@ impl App {
             .ok()
             .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
             .map(|mut p| {
+                p.lang = normalize_lang(&p.lang);
                 if p.config.selected_only && p.config.audio_apps.len()+usize::from(p.config.mic)>crate::audio::MIXES {
                     p.config.container="mp4".into();
                 }
@@ -89,6 +105,9 @@ impl App {
         a.scan();
         a
     }
+    fn is_en(&self) -> bool {
+        self.prefs.lang == "en"
+    }
     fn scan(&mut self) {
         let mut items = vec![];
         if let Ok(entries) = fs::read_dir(&self.clips) {
@@ -112,7 +131,7 @@ impl App {
                 items.push(json!({"name":name,"size":meta.len(),"time":time,"star":self.prefs.stars.contains(&name),"edit":edit}));
             }
         } else {
-            self.problem = "Нет доступа к папке клипов".into();
+            self.problem = tr(self.is_en(), "Нет доступа к папке клипов", "No access to the clips folder").into();
         }
         items.sort_by_key(|x| std::cmp::Reverse(x["time"].as_u64()));
         self.files = items;
@@ -125,7 +144,7 @@ impl App {
     pub fn snapshot(&mut self) -> String {
         self.dirty = false;
         let s = self.session.as_ref();
-        json!({"config":self.prefs.config,"monitors":displays(),"files":self.files,"folder":self.clips,
+        json!({"lang":self.prefs.lang,"config":self.prefs.config,"monitors":displays(),"files":self.files,"folder":self.clips,
  "applications":self.applications,"maxApps":crate::audio::MAX_APPS,
  "connected":s.map(|s|s.connected.as_slice()).unwrap_or_default(),
  "hotkey":s.map(|s| match &s.hotkey {Some(h) if h.shared()=>"shared",Some(_)=>"registered",None=>"unavailable"}),
@@ -139,8 +158,8 @@ impl App {
         }
         self.retry=None;
         let c = &self.prefs.config;
-        layout(c, displays())?;
-        let mut child = spawn_engine(&self.base, &self.clips, c, false)?;
+        layout(c, displays(), self.is_en())?;
+        let mut child = spawn_engine(&self.base, &self.clips, c, false, &self.prefs.lang)?;
         let hotkey = Hotkey::install(self.hwnd, c.key, c.key_combo).ok();
         let stderr = child.stderr.take().unwrap();
         let (tx, events) = mpsc::channel();
@@ -189,11 +208,12 @@ impl App {
                 self.handle(json!({"cmd":"start"}));
             }
         }
+        let en = self.is_en();
         while let Some(s) = self.session.as_mut() {
             let Ok(msg) = s.events.try_recv() else {
                 if !s.ready && s.since.elapsed().as_secs() > 35 {
                     self.stop();
-                    self.problem = "OBS не успела запуститься".into();
+                    self.problem = tr(en, "OBS не успела запуститься", "OBS timed out while starting").into();
                     self.dirty = true;
                 }
                 break;
@@ -213,25 +233,28 @@ impl App {
                 if self.files.iter().any(|file| file["name"].as_str() == name.as_deref()) {
                     self.saved_clip = Some((self.prefs.config.save_sound, save_target));
                 } else {
-                    self.problem = "Клип не появился в папке. Проверьте свободное место.".into();
+                    self.problem = tr(en, "Клип не появился в папке. Проверьте свободное место.", "Clip did not appear in the folder. Check free disk space.").into();
                 }
             } else if msg == "timeout" {
                 s.saving = false;
-                self.problem = "Клип не сохранился. Проверьте свободное место.".into()
+                self.problem = tr(en, "Клип не сохранился. Проверьте свободное место.", "Clip was not saved. Check free disk space.").into()
             } else if let Some(e) = msg.strip_prefix("error ") {
                 self.problem = e.into();
                 self.stop();
             } else if msg == "ended" {
-                self.problem = format!(
-                    "Запись прервалась. Журнал в {}",
-                    self.base.join("engine.log").display()
-                );
+                let log = self.base.join("engine.log");
+                self.problem = if en {
+                    format!("Recording stopped. Log: {}", log.display())
+                } else {
+                    format!("Запись прервалась. Журнал в {}", log.display())
+                };
                 self.stop();
             }
         }
     }
-    pub fn take_saved_feedback(&mut self) -> Option<(bool, HWND)> {
-        self.saved_clip.take()
+    pub fn take_saved_feedback(&mut self) -> Option<(bool, HWND, bool)> {
+        let en = self.is_en();
+        self.saved_clip.take().map(|(sound, target)| (sound, target, en))
     }
     pub fn on_hotkey(&mut self, time: u32, input: Option<LPARAM>) {
         let Some(session) = self.session.as_mut() else { return };
@@ -248,12 +271,13 @@ impl App {
     pub fn busy(&self) -> bool {
         self.exporting || self.session.as_ref().is_some_and(|s| s.saving)
     }
-    pub fn handle(&mut self, v: Value) {
+    pub fn handle(&mut self, mut v: Value) {
         let cmd=v["cmd"].as_str().unwrap_or("");
         if matches!(cmd,"preview"|"poster"|"export"|"release") {
             if cmd!="release" && !self.files.iter().any(|f| f["name"]==v["name"]) {return}
             if cmd=="export" && self.exporting {return}
             if cmd=="export" {self.exporting=true;}
+            v["lang"]=json!(self.prefs.lang);
             if let Err(e)=self.media.request(v){self.problem=e;self.exporting=false;self.dirty=true;}
             return;
         }
@@ -272,11 +296,12 @@ impl App {
         Some(json!({"media":reply}))
     }
     fn action(&mut self, v: Value) -> Result<(), String> {
+        let en = self.is_en();
         let cmd = v["cmd"].as_str().unwrap_or("");
         let name = v["name"].as_str().unwrap_or("");
         if ["show", "star", "copy"].contains(&cmd) && !self.files.iter().any(|f| f["name"] == name)
         {
-            return Err("Клип не найден".into());
+            return Err(tr(en, "Клип не найден", "Clip not found").into());
         }
         if (self.busy() && cmd=="config") || (cmd=="save" && self.session.as_ref().is_some_and(|s|s.saving)) {
             return Ok(());
@@ -285,7 +310,20 @@ impl App {
             "init" => { self.scan(); self.start()?; }
             "refresh" => self.scan(),
             "applications" => self.applications = crate::audio::applications(),
-            "wait" => self.note = "Клип ещё сохраняется".into(),
+            "lang" => {
+                let Some(next) = v["lang"].as_str().filter(|s| matches!(*s, "ru" | "en")) else {
+                    return Ok(());
+                };
+                if next != self.prefs.lang {
+                    let prev = std::mem::replace(&mut self.prefs.lang, next.into());
+                    if let Err(e) = self.persist() {
+                        self.prefs.lang = prev;
+                        return Err(e.to_string());
+                    }
+                    self.note.clear();
+                }
+            }
+            "wait" => self.note = tr(en, "Клип ещё сохраняется", "Clip is still saving").into(),
             "dismiss" => self.problem.clear(),
             "start" => {
                 self.problem.clear();
@@ -303,16 +341,16 @@ impl App {
                         .map_err(|e| e.to_string())?;
                     s.saving = true;
                 } else {
-                    self.note = "Буфер ещё не готов".into();
+                    self.note = tr(en, "Буфер ещё не готов", "Buffer is not ready yet").into();
                 }
             }
             "save_edit" => {
-                let file = self.files.iter().find(|f| f["name"]==name).ok_or("Клип не найден")?;
+                let file = self.files.iter().find(|f| f["name"]==name).ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
                 let mut data = v["edit"].clone();
-                if !data.is_object() { return Err("Некорректные правки".into()); }
+                if !data.is_object() { return Err(tr(en, "Некорректные правки", "Invalid edits").into()); }
                 data["size"] = file["size"].clone();
                 data["time"] = file["time"].clone();
-                let edit: ClipEdit = serde_json::from_value(data).map_err(|_| "Некорректные правки")?;
+                let edit: ClipEdit = serde_json::from_value(data).map_err(|_| tr(en, "Некорректные правки", "Invalid edits"))?;
                 let ranges_ok = |ranges: &[[f64; 2]]| {
                     ranges.len() <= 31
                         && ranges.iter().all(|[lo,hi]| lo.is_finite() && hi.is_finite() && *lo>=0.0 && lo<hi)
@@ -320,28 +358,32 @@ impl App {
                 if !ranges_ok(&[[edit.start,edit.end]]) || !ranges_ok(&edit.cuts)
                     || edit.muted.len() > crate::audio::MIXES
                     || edit.muted.iter().any(|&i| i>=crate::audio::MIXES) {
-                    return Err("Некорректные правки".into());
+                    return Err(tr(en, "Некорректные правки", "Invalid edits").into());
                 }
                 let previous = self.prefs.edits.insert(name.to_owned(), edit);
                 if let Err(e)=self.persist() {
                     if let Some(value)=previous { self.prefs.edits.insert(name.to_owned(),value); }
                     else { self.prefs.edits.remove(name); }
-                    return Err(format!("Не удалось сохранить правки. {e}"));
+                    return Err(if en {
+                        format!("Could not save edits. {e}")
+                    } else {
+                        format!("Не удалось сохранить правки. {e}")
+                    });
                 }
                 self.scan();
-                self.note = "Правки сохранены".into();
+                self.note = tr(en, "Правки сохранены", "Edits saved").into();
             }
             "config" => {
                 let c: Config =
                     serde_json::from_value(v["config"].clone()).map_err(|e| e.to_string())?;
                 if !c.valid() {
-                    return Err("Проверьте параметры записи".into());
+                    return Err(tr(en, "Проверьте параметры записи", "Check recording settings").into());
                 }
                 let mut capture_config = c.clone();
                 capture_config.save_sound = self.prefs.config.save_sound;
                 let restart = capture_config != self.prefs.config;
                 if restart {
-                    layout(&c, displays())?;
+                    layout(&c, displays(), en)?;
                 }
                 let prev = std::mem::replace(&mut self.prefs.config, c);
                 if let Err(e) = self.persist() {
@@ -353,13 +395,17 @@ impl App {
                     self.stop();
                     self.start()?;
                 }
-                self.note = "Настройки сохранены".into();
+                self.note = tr(en, "Настройки сохранены", "Settings saved").into();
             }
             "copy" => {
                 self.problem.clear();
                 copy_clip(&self.clips.join(name))
-                    .map_err(|e| format!("Не удалось скопировать файл. {e}"))?;
-                self.note = "Файл скопирован".into();
+                    .map_err(|e| if en {
+                        format!("Could not copy file. {e}")
+                    } else {
+                        format!("Не удалось скопировать файл. {e}")
+                    })?;
+                self.note = tr(en, "Файл скопирован", "File copied").into();
             }
             "folder" | "show" => {
                 let mut explorer = Command::new("explorer.exe");
@@ -425,6 +471,23 @@ mod tests {
  loaded.handle(json!({"cmd":"star","name":file}));
  assert_eq!(loaded.files[0]["star"],false);
  for f in [file,"empty.mp4","other.txt","settings.json"]{fs::remove_file(root.join(f)).unwrap();}
+ fs::remove_dir(root).unwrap();
+ }
+ #[test]
+ fn language_persists_and_rejects_invalid_values(){
+ let root=std::env::temp_dir().join(format!("astra-lang-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+ fs::create_dir(&root).unwrap();
+ let mut app=App::new(HWND::default(),root.clone(),root.clone());
+ assert_eq!(app.prefs.lang,"ru");
+ app.handle(json!({"cmd":"lang","lang":"en"}));
+ assert_eq!(app.prefs.lang,"en");
+ let loaded=App::new(HWND::default(),root.clone(),root.clone());
+ assert_eq!(loaded.prefs.lang,"en");
+ app.handle(json!({"cmd":"lang","lang":"fr"}));
+ assert_eq!(app.prefs.lang,"en");
+ let snap:Value=serde_json::from_str(&app.snapshot()).unwrap();
+ assert_eq!(snap["lang"],"en");
+ fs::remove_file(root.join("settings.json")).unwrap();
  fs::remove_dir(root).unwrap();
  }
 }
