@@ -2,32 +2,43 @@ English | [Русский](README.ru.md)
 
 # AstraClip
 
-AstraClip saves the last seconds of your game when you press F8. Clips stay on your PC. In the built-in editor you can trim pauses, mute Discord or other apps, and export a separate MP4.
+AstraClip saves the last seconds of your game when you press F8 and records full videos to MKV when you press F9. Both work at the same time and files stay on your PC. In the built-in editor you can trim pauses, mute Discord or other apps, and export a separate MP4.
 
 Switch the interface between Russian and English with the RU / EN toggle in the sidebar. Switching applies right away and does not clear the recording buffer.
 
 ## First clip
 
-1. Run AstraClip.exe and accept the Windows prompt. Admin rights are needed so the hotkey also works in games running as administrator.
+1. Unpack AstraClip-1.1.0.zip (keep the tools folder next to AstraClip.exe), run AstraClip.exe, and accept the Windows prompt. Admin rights are needed so the hotkeys also work in games running as administrator.
 2. Wait until the status shows "Recording". You can minimize the window. By default AstraClip keeps the last 30 seconds in memory.
-3. Press F8. A "Clip saved" popup appears and a short sound plays. The file is saved to Videos → AstraClip and opens from the Clips section.
+3. Press F8 to save a replay clip. A "Clip saved" popup appears and a short sound plays. The file is saved to Videos -> AstraClip and opens from the Clips section.
 
-Closing the app or changing recording settings clears the buffer. If less time has passed than the chosen length, only the available part is saved, and duration can differ by about a second. You can turn off the save sound in Settings → Sound → Save sound.
+Closing the app or changing recording settings clears the replay buffer. If less time has passed than the chosen length, only the available part is saved, and duration can differ by about a second. You can turn off the save sound in Settings -> Audio -> Save sound.
 
 If you only have the source code, start with [Build](#build).
+
+## Full recording
+
+Press F9 to start recording a video to MKV and press F9 again to stop and save it, or use the Record button in the sidebar. The button shows the elapsed time while recording is active.
+
+- Saving replay clips with F8 continues working while full recording is running.
+- Full recordings appear in Clips with a REC label and open in the same editor for trimming, muting tracks, and exporting to MP4.
+- You can pick another hotkey (F1 to F11) and add Ctrl + Shift under Settings -> Replay. Save and record hotkeys cannot be the same.
+- Settings cannot be changed while a full recording is running or saving. Closing the app waits until the recording is saved.
+- Apps that start playing sound after recording begins, such as Spotify, are picked up on a free separate track inside AstraClip (within the six-track limit, including the microphone).
+- Full recordings are saved as MKV. If MP4 with mixed sound is selected for replay clips, full recordings also use one mixed audio track.
 
 ## Editing and audio
 
 - Trim the start or end: drag the green handles on the timeline, or right-click and pick "Trim to this point" or "Trim after this point".
 - Remove a part from the middle: right-click the timeline and pick "Cut here…", or click "Cut segment". Move the orange handles and click "Confirm cut". You can add more cuts, undo the last step, or reset all edits.
-- Mute Discord, music, or your microphone: uncheck the tracks under "Tracks" to the right of the video. They are removed from the preview and the export.
+- Mute Discord, Spotify, music, or your microphone: uncheck the tracks under "Tracks" to the right of the video. They are removed from the preview and the export.
 - Save progress or export: "Save edits" remembers your cuts and muted tracks inside AstraClip without changing the original file. "Export to MP4" saves a separate MP4 next to the original and shows it in Explorer. The Copy button works for MP4 clips; export MKV clips to MP4 first to copy them.
 
 Toggle "Preview cuts" to skip removed parts during playback.
 
 To pick which apps are heard after recording, keep MKV with separate tracks and "Separate tracks (auto)" (the default). AstraClip finds apps playing audio and records them separately, up to six tracks total including the microphone. If an app just started playing sound, its track may begin with a short delay.
 
-Other audio modes are in Settings → Sound: "Selected only" (pick running apps or add an .exe name manually, up to six tracks in MKV including the microphone), "All system audio" (all desktop audio on one shared track, which cannot be split later), and "Off". The microphone toggles separately in every mode.
+Other audio modes are in Settings -> Audio: "Selected only" (pick running apps or add an .exe name manually, up to six tracks in MKV including the microphone), "All system audio" (all desktop audio on one shared track, which cannot be split later), and "Off". The microphone toggles separately in every mode.
 
 If you want a ready-to-share file without editing tracks later, choose MP4 with mixed sound. It combines up to eight selected apps and your microphone into one track. When exporting from the editor, video is copied without re-encoding if you only changed audio tracks. If you trimmed or cut the clip, video is re-encoded to H.264 so cuts land on the chosen frames. Multiple remaining tracks are mixed into one, and muting every track exports an MP4 without sound.
 
@@ -35,14 +46,31 @@ If you want a ready-to-share file without editing tracks later, choose MP4 with 
 
 | Issue | What to check |
 | --- | --- |
-| F8 is used by another app | AstraClip still listens for it in shared mode. If needed, pick F1 to F11 or add Ctrl + Shift in Settings → Replay. |
-| Popup is not visible over the game | Switch the game to borderless windowed mode. You can always check saved clips in the Clips section. |
-| Black screen | Switch the capture method between DXGI and Windows Graphics Capture in Settings → Video. Windows must be unlocked. |
+| F8 or F9 is used by another app | AstraClip still listens for them in shared mode. If needed, pick F1 to F11 or add Ctrl + Shift in Settings -> Replay. |
+| Popup is not visible over the game | Switch the game to borderless windowed mode. You can always check saved clips and recordings in the Clips section. |
+| Black screen | Switch the capture method between DXGI and Windows Graphics Capture in Settings -> Video. Windows must be unlocked. |
 | Game loses FPS | Try 720p and 30 FPS. Auto mode picks hardware H.264 (AMD, NVIDIA, or Intel) when available; x264 uses the CPU. |
-| An app is missing from the clip | The app needs an open window. In Settings → Sound → Selected only, you can also add its .exe name manually. |
+| An app is missing from the clip or recording | The app needs an open window when it starts playing sound, and up to six tracks fit including the microphone. In Settings -> Audio -> Selected only, you can also add its .exe name manually. |
 | Recording does not start or stops | AstraClip retries automatically every 12 seconds. Check engine.log in your AstraClip data folder. |
 
 Buffer length goes from 5 seconds to 5 minutes. You can record the primary monitor, a chosen monitor, or all monitors in one frame, at 24 to 120 FPS, original or 720p to 2160p height, and 2 to 80 Mbps. Settings, temporary previews, and engine.log are stored in %LOCALAPPDATA%\AstraClip.
+
+## Changes in 1.1.0
+
+### What's new
+
+- Added manual video recording to MKV alongside the replay buffer (F9 or the Record button with a timer).
+- Saving replays with F8 continues working during manual recording.
+- Added a separate recording hotkey with an optional Ctrl + Shift modifier under Settings -> Replay.
+- Starting and saving a recording shows a popup and plays the save sound when enabled.
+- Manual recordings appear in Clips with a REC label and open in the same editor.
+
+### Fixes
+
+- Apps that start playing sound mid-recording, such as Spotify, are now captured on their own track, heard in preview, toggled on or off, and exported to MP4.
+- Already assigned apps stay on their own tracks until the recording ends and do not mix together.
+- Recording settings are locked while a recording is active or saving, and closing the app waits until the recording is saved.
+- Older settings using F9 for replay automatically move the recording hotkey to F10 instead of resetting settings.
 
 ## Build
 
@@ -59,7 +87,7 @@ cargo build --release --locked
 
 The built executable appears at `target\release\AstraClip.exe`.
 
-To check recording without capturing your desktop or microphone, run the self-test. It saves a solid-color MKV and a log into `astra-test`.
+To check recording without capturing your desktop or microphone, run the self-test. It saves a solid-color replay MKV, two manual recording MKVs, and a log into `astra-test`.
 
 ```powershell
 Start-Process .\target\release\AstraClip.exe -ArgumentList '--self-test' -Wait
