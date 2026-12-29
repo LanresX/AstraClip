@@ -57,6 +57,7 @@ struct ClipEdit {
 }
 struct Session {
     child: Child,
+    _job: Option<crate::Job>,
     events: Receiver<String>,
     since: Instant,
     ready: bool,
@@ -80,28 +81,23 @@ pub struct App {
     picked_folder: Option<String>,
     prefs: Prefs,
     session: Option<Session>,
+    initialized: bool,
     pub dirty: bool,
     note: String,
     problem: String,
     files: Vec<Value>,
     applications: Vec<String>,
     pub media: crate::media::Media,
+    pending_media: VecDeque<Value>,
     exporting: bool,
     retry: Option<Instant>,
     feedback: VecDeque<(FeedbackKind, bool, HWND)>,
 }
-pub fn load_clips_dir(base: &std::path::Path, default_dir: PathBuf) -> PathBuf {
-    let dir = fs::read(base.join("settings.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v.pointer("/config/clips_dir").and_then(Value::as_str).map(str::to_owned))
-        .map(|raw| resolve_clips_dir(&raw, default_dir.clone()))
-        .unwrap_or_else(|| default_dir.clone());
-    if fs::create_dir_all(&dir).is_ok() {
-        dir
+fn file_key(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
     } else {
-        let _ = fs::create_dir_all(&default_dir);
-        default_dir
+        format!("{dir}/{name}")
     }
 }
 impl App {
@@ -123,9 +119,24 @@ impl App {
             })
             .filter(|p| p.config.valid())
             .unwrap_or_default();
-        let clips = resolve_clips_dir(&prefs.config.clips_dir, default_clips.clone());
+        let desired_clips = resolve_clips_dir(&prefs.config.clips_dir, default_clips.clone());
+        let (clips, problem) = if fs::create_dir_all(&desired_clips).is_ok() {
+            (desired_clips, String::new())
+        } else {
+            let _ = fs::create_dir_all(&default_clips);
+            (
+                default_clips.clone(),
+                tr(
+                    prefs.lang == "en",
+                    "Выбранная папка клипов недоступна. Используется папка по умолчанию.",
+                    "The chosen clips folder is unavailable. Using the default folder.",
+                )
+                .into(),
+            )
+        };
         let mut a = Self {
-            media: crate::media::Media::new(&base, &clips),
+            media: crate::media::Media::new(&base, &clips, hwnd.0 as usize),
+            pending_media: VecDeque::new(),
             exporting: false,
             retry: None,
             feedback: VecDeque::new(),
@@ -137,9 +148,10 @@ impl App {
             picked_folder: None,
             prefs,
             session: None,
+            initialized: false,
             dirty: false,
             note: String::new(),
-            problem: String::new(),
+            problem,
             files: vec![],
             applications: vec![],
         };
@@ -152,33 +164,80 @@ impl App {
     fn is_en(&self) -> bool {
         self.prefs.lang == "en"
     }
+    fn export_dir(&self) -> PathBuf {
+        self.clips.join("Exported")
+    }
+    fn scan_dir(&self, dir: &std::path::Path, rel_dir: &str, items: &mut Vec<Value>) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else { return false };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let lower = name.to_ascii_lowercase();
+            let is_mp4 = lower.ends_with(".mp4");
+            if !is_mp4 && !lower.ends_with(".mkv") {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            if !meta.is_file() || meta.len() == 0 {
+                continue;
+            }
+            let time = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .unwrap_or_default()
+                .as_millis() as u64;
+            let key = file_key(rel_dir, &name);
+            let edit = self.prefs.edits.get(&key)
+                .filter(|e| e.size == meta.len() && e.time == time);
+            let exported = rel_dir == "Exported" || (is_mp4 && lower.contains("_mix_"));
+            items.push(json!({"name":name,"dir":rel_dir,"exported":exported,"size":meta.len(),"time":time,"star":self.prefs.stars.contains(&key),"edit":edit}));
+        }
+        true
+    }
+    fn find_file(&self, name: &str, dir: Option<&str>) -> Option<&Value> {
+        if let Some(d) = dir {
+            self.files
+                .iter()
+                .find(|f| f["name"].as_str() == Some(name) && f["dir"].as_str() == Some(d))
+        } else {
+            self.files.iter().find(|f| f["name"].as_str() == Some(name))
+        }
+    }
+    fn file_path(&self, name: &str, dir: Option<&str>) -> Option<PathBuf> {
+        let file = self.find_file(name, dir)?;
+        let fname = file["name"].as_str()?;
+        let sub = file["dir"].as_str().unwrap_or("");
+        Some(if sub == "Exported" {
+            self.export_dir().join(fname)
+        } else {
+            self.clips.join(fname)
+        })
+    }
     fn scan(&mut self) {
         let mut items = vec![];
-        if let Ok(entries) = fs::read_dir(&self.clips) {
-            for e in entries.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if ![".mp4",".mkv"].iter().any(|ext| name.to_ascii_lowercase().ends_with(ext)) {
-                    continue;
-                }
-                let Ok(meta) = e.metadata() else { continue };
-                if !meta.is_file() || meta.len() == 0 {
-                    continue;
-                }
-                let time = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .unwrap_or_default()
-                    .as_millis() as u64;
-                let edit = self.prefs.edits.get(&name)
-                    .filter(|e| e.size == meta.len() && e.time == time);
-                items.push(json!({"name":name,"size":meta.len(),"time":time,"star":self.prefs.stars.contains(&name),"edit":edit}));
-            }
-        } else {
+        let root_ok = self.scan_dir(&self.clips, "", &mut items);
+        if !root_ok {
             self.problem = tr(self.is_en(), "Нет доступа к папке клипов", "No access to the clips folder").into();
+        }
+        let exp = self.export_dir();
+        if exp.is_dir() {
+            let _ = self.scan_dir(&exp, "Exported", &mut items);
         }
         items.sort_by_key(|x| std::cmp::Reverse(x["time"].as_u64()));
         self.files = items;
+        if root_ok
+            && !self.files.is_empty()
+            && self.clips == resolve_clips_dir(&self.prefs.config.clips_dir, self.default_clips.clone())
+        {
+            let present: BTreeSet<String> = self
+                .files
+                .iter()
+                .filter_map(|f| Some(file_key(f["dir"].as_str().unwrap_or(""), f["name"].as_str()?)))
+                .collect();
+            self.prefs.edits.retain(|k, _| present.contains(k));
+            self.prefs.track_names.retain(|k, _| present.contains(k));
+            self.prefs.stars.retain(|k| present.contains(k));
+        }
     }
     fn persist(&self) -> std::io::Result<()> {
         let tmp = self.base.join("settings.tmp");
@@ -189,6 +248,7 @@ impl App {
         self.dirty = false;
         let s = self.session.as_ref();
         json!({"lang":self.prefs.lang,"config":self.prefs.config,"monitors":displays(),"files":self.files,"folder":self.clips,
+ "exportFolder":self.export_dir(),
  "defaultFolder":self.default_clips,"pickedFolder":self.picked_folder.take(),
  "applications":self.applications,"maxApps":crate::audio::MAX_APPS,
  "connected":s.map(|s|s.connected.as_slice()).unwrap_or_default(),
@@ -209,24 +269,28 @@ impl App {
         self.retry=None;
         let c = &self.prefs.config;
         layout(c, displays(), self.is_en())?;
-        let mut child = spawn_engine(&self.base, &self.clips, c, false, &self.prefs.lang)?;
+        let (mut child, job) = spawn_engine(&self.base, &self.clips, c, false, &self.prefs.lang)?;
         let hotkey = Some(Hotkey::install(
             self.hwnd,
             &[(hotkey::SAVE_ID, c.key, c.key_combo), (hotkey::REC_ID, c.rec_key, c.rec_key_combo)],
         ));
         let stderr = child.stderr.take().unwrap();
         let (tx, events) = mpsc::channel();
+        let wake_hwnd = self.hwnd.0 as usize;
         thread::spawn(move || {
             for line in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
                 let s = String::from_utf8_lossy(&line);
                 if let Some(msg) = s.trim().strip_prefix("ASTRA ") {
                     let _ = tx.send(msg.to_string());
+                    crate::window::wake_raw(wake_hwnd);
                 }
             }
             let _ = tx.send("ended".into());
+            crate::window::wake_raw(wake_hwnd);
         });
         self.session = Some(Session {
             child,
+            _job: job,
             events,
             since: Instant::now(),
             ready: false,
@@ -246,22 +310,41 @@ impl App {
     pub fn stop(&mut self) {
         if let Some(mut s) = self.session.take() {
             drop(s.hotkey.take());
-            let wait_ticks = if s.recording || s.rec_stopping { 240 } else { 60 };
+            let wait_ticks = if s.recording || s.rec_starting || s.rec_stopping { 240 } else { 60 };
             if let Some(mut input) = s.child.stdin.take() {
                 let _ = input.write_all(b"stop\n");
             }
+            let mut exited = false;
             for _ in 0..wait_ticks {
                 if let Ok(Some(_)) = s.child.try_wait() {
-                    return;
+                    exited = true;
+                    break;
                 }
                 thread::sleep(std::time::Duration::from_millis(25));
             }
-            let _ = s.child.kill();
-            let _ = s.child.wait();
+            if !exited {
+                let _ = s.child.kill();
+                let _ = s.child.wait();
+            }
+            let mut saved_tracks = Vec::new();
+            while let Ok(msg) = s.events.try_recv() {
+                let payload = msg.strip_prefix("rec_saved ").or_else(|| msg.strip_prefix("saved "));
+                if let Some(payload) = payload
+                    && let (Some(name), Some(tracks)) = parse_saved_event(payload)
+                {
+                    saved_tracks.push((name, tracks));
+                }
+            }
+            if !saved_tracks.is_empty() {
+                self.scan();
+                for (name, tracks) in saved_tracks {
+                    self.save_track_names(&name, tracks);
+                }
+            }
         }
     }
     pub fn poll(&mut self) {
-        if self.session.is_none() {
+        if self.initialized && self.session.is_none() {
             let since=self.retry.get_or_insert_with(Instant::now);
             if since.elapsed().as_secs()>=12 {
                 self.handle(json!({"cmd":"start"}));
@@ -389,28 +472,66 @@ impl App {
         if !names.iter().any(|s| !s.is_empty() && !s.starts_with(crate::audio::EMPTY_TRACK_PREFIX)) {
             return;
         }
-        let Some(file) = self.files.iter().find(|f| f["name"].as_str() == Some(name)) else { return };
+        let Some(file) = self.find_file(name, Some("")) else { return };
         let (Some(size), Some(time)) = (file["size"].as_u64(), file["time"].as_u64()) else { return };
-        self.prefs.track_names.insert(name.to_owned(), TrackMeta { size, time, names });
+        self.prefs.track_names.insert(file_key("", name), TrackMeta { size, time, names });
         let _ = self.persist();
     }
+    fn fail_media(&mut self, cmd: &str, v: &Value, msg: String) {
+        if cmd == "export" {
+            self.exporting = false;
+        }
+        self.problem = msg.clone();
+        self.dirty = true;
+        self.pending_media.push_back(json!({
+            "cmd": cmd,
+            "name": v["name"],
+            "id": v["id"],
+            "error": msg,
+        }));
+    }
     pub fn handle(&mut self, mut v: Value) {
-        let cmd=v["cmd"].as_str().unwrap_or("");
-        if matches!(cmd,"preview"|"poster"|"export"|"release") {
-            if cmd!="release" && !self.files.iter().any(|f| f["name"]==v["name"]) {return}
-            if cmd=="export" && self.exporting {return}
-            if cmd=="export" {self.exporting=true;}
-            if cmd=="preview" && let Some(name)=v["name"].as_str()
-                && let Some(file)=self.files.iter().find(|f| f["name"].as_str()==Some(name))
-                && let Some(meta)=self.prefs.track_names.get(name)
-                && file["size"].as_u64()==Some(meta.size)
-                && file["time"].as_u64()==Some(meta.time)
-            {
-                v["trackNames"]=json!(meta.names);
+        let cmd = v["cmd"].as_str().unwrap_or("").to_owned();
+        if matches!(cmd.as_str(),"preview"|"poster"|"export"|"release") {
+            let en = self.is_en();
+            let mut rel = String::new();
+            if cmd != "release" {
+                let Some(name) = v["name"].as_str().map(str::to_owned) else {
+                    self.fail_media(&cmd, &v, tr(en, "Не указан клип", "No clip specified").into());
+                    return;
+                };
+                let dir_opt = v["dir"].as_str().map(str::to_owned);
+                let Some(file) = self.find_file(&name, dir_opt.as_deref()) else {
+                    self.fail_media(&cmd, &v, tr(en, "Клип не найден", "Clip not found").into());
+                    return;
+                };
+                let sub = file["dir"].as_str().unwrap_or("");
+                rel = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
+                if cmd == "preview"
+                    && let Some(meta) = self.prefs.track_names.get(&file_key(sub, &name))
+                    && file["size"].as_u64() == Some(meta.size)
+                    && file["time"].as_u64() == Some(meta.time)
+                {
+                    let names = meta.names.clone();
+                    v["trackNames"] = json!(names);
+                }
+            }
+            if cmd == "export" && self.exporting {
+                self.fail_media(&cmd, &v, tr(en, "Экспорт уже выполняется", "Export is already running").into());
+                return;
+            }
+            if cmd == "export" {
+                self.exporting = true;
+                v["exportDir"] = json!(self.export_dir());
+            }
+            if !rel.is_empty() {
+                v["rel"] = json!(rel);
             }
             v["lang"]=json!(self.prefs.lang);
             v["clips"]=json!(self.clips);
-            if let Err(e)=self.media.request(v){self.problem=e;self.exporting=false;self.dirty=true;}
+            if let Err(e)=self.media.request(v.clone()){
+                self.fail_media(&cmd, &v, e);
+            }
             return;
         }
         self.dirty = true;
@@ -419,6 +540,9 @@ impl App {
         }
     }
     pub fn media_reply(&mut self) -> Option<Value> {
+        if let Some(reply) = self.pending_media.pop_front() {
+            return Some(json!({"media": reply}));
+        }
         let reply=self.media.rx.try_recv().ok()?;
         if reply["cmd"]=="export" {
             self.exporting=false;
@@ -431,7 +555,8 @@ impl App {
         let en = self.is_en();
         let cmd = v["cmd"].as_str().unwrap_or("");
         let name = v["name"].as_str().unwrap_or("");
-        if ["show", "star", "copy"].contains(&cmd) && !self.files.iter().any(|f| f["name"] == name)
+        let dir = v["dir"].as_str();
+        if ["show", "star", "copy"].contains(&cmd) && self.find_file(name, dir).is_none()
         {
             return Err(tr(en, "Клип не найден", "Clip not found").into());
         }
@@ -439,7 +564,7 @@ impl App {
             return Ok(());
         }
         match cmd {
-            "init" => { self.scan(); self.start()?; }
+            "init" => { self.initialized = true; self.scan(); self.start()?; }
             "refresh" => self.scan(),
             "applications" => self.applications = crate::audio::applications(),
             "lang" => {
@@ -456,7 +581,9 @@ impl App {
                 }
             }
             "wait" => {
-                let msg = if self.session.as_ref().is_some_and(|s| s.rec_stopping) {
+                let msg = if self.exporting {
+                    tr(en, "Идёт экспорт MP4", "MP4 export is in progress")
+                } else if self.session.as_ref().is_some_and(|s| s.rec_stopping) {
                     tr(en, "Запись ещё сохраняется", "Recording is still saving")
                 } else {
                     tr(en, "Клип ещё сохраняется", "Clip is still saving")
@@ -475,7 +602,7 @@ impl App {
                     s.child
                         .stdin
                         .as_mut()
-                        .unwrap()
+                        .ok_or_else(|| tr(en, "Захват остановлен", "Capture is stopped").to_owned())?
                         .write_all(b"save\n")
                         .map_err(|e| e.to_string())?;
                     s.saving = true;
@@ -495,7 +622,7 @@ impl App {
                         s.child
                             .stdin
                             .as_mut()
-                            .unwrap()
+                            .ok_or_else(|| tr(en, "Захват остановлен", "Capture is stopped").to_owned())?
                             .write_all(b"rec_stop\n")
                             .map_err(|e| e.to_string())?;
                         s.rec_stopping = true;
@@ -505,7 +632,7 @@ impl App {
                         s.child
                             .stdin
                             .as_mut()
-                            .unwrap()
+                            .ok_or_else(|| tr(en, "Захват остановлен", "Capture is stopped").to_owned())?
                             .write_all(b"rec_start\n")
                             .map_err(|e| e.to_string())?;
                         s.rec_starting = true;
@@ -522,7 +649,9 @@ impl App {
                 }
             }
             "save_edit" => {
-                let file = self.files.iter().find(|f| f["name"]==name).ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
+                let file = self.find_file(name, dir).ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
+                let sub = file["dir"].as_str().unwrap_or("").to_owned();
+                let fname = file["name"].as_str().unwrap_or(name).to_owned();
                 let mut data = v["edit"].clone();
                 if !data.is_object() { return Err(tr(en, "Некорректные правки", "Invalid edits").into()); }
                 data["size"] = file["size"].clone();
@@ -539,10 +668,11 @@ impl App {
                     || edit.muted.iter().any(|&i| i>=crate::audio::MIXES) {
                     return Err(tr(en, "Некорректные правки", "Invalid edits").into());
                 }
-                let previous = self.prefs.edits.insert(name.to_owned(), edit);
+                let key = file_key(&sub, &fname);
+                let previous = self.prefs.edits.insert(key.clone(), edit);
                 if let Err(e)=self.persist() {
-                    if let Some(value)=previous { self.prefs.edits.insert(name.to_owned(),value); }
-                    else { self.prefs.edits.remove(name); }
+                    if let Some(value)=previous { self.prefs.edits.insert(key, value); }
+                    else { self.prefs.edits.remove(&key); }
                     return Err(if en {
                         format!("Could not save edits. {e}")
                     } else {
@@ -595,7 +725,9 @@ impl App {
             }
             "copy" => {
                 self.problem.clear();
-                copy_clip(&self.clips.join(name))
+                let path = self.file_path(name, v["dir"].as_str())
+                    .ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
+                copy_clip(&path)
                     .map_err(|e| if en {
                         format!("Could not copy file. {e}")
                     } else {
@@ -606,15 +738,26 @@ impl App {
             "folder" | "show" => {
                 let mut explorer = Command::new("explorer.exe");
                 if cmd == "show" {
-                    explorer.arg("/select,").arg(self.clips.join(name));
+                    let path = self.file_path(name, v["dir"].as_str())
+                        .ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
+                    explorer.arg("/select,").arg(path);
+                } else if v["target"].as_str() == Some("exported") {
+                    let dir = self.export_dir();
+                    let _ = fs::create_dir_all(&dir);
+                    explorer.arg(dir);
                 } else {
                     explorer.arg(&self.clips);
                 }
                 explorer.spawn().map_err(|e| e.to_string())?;
             }
             "star" => {
-                if !self.prefs.stars.remove(name) {
-                    self.prefs.stars.insert(name.to_string());
+                let file = self.find_file(name, dir).ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
+                let key = file_key(
+                    file["dir"].as_str().unwrap_or(""),
+                    file["name"].as_str().unwrap_or(name),
+                );
+                if !self.prefs.stars.remove(&key) {
+                    self.prefs.stars.insert(key);
                 }
                 self.persist().map_err(|e| e.to_string())?;
                 self.scan();
@@ -696,21 +839,40 @@ mod tests {
  fn gallery_persists_favorites_and_filters_files(){
  let root=std::env::temp_dir().join(format!("astra-gallery-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
  fs::create_dir(&root).unwrap();
- let file="Момент.MP4";
+ let file="Astra_2026-01-01_12-00-00.mp4";
+ let legacy="Astra_2026-01-01_12-00-00_mix_1.mp4";
  fs::write(root.join(file),b"test").unwrap();
+ fs::write(root.join(legacy),b"mix").unwrap();
  fs::write(root.join("empty.mp4"),b"").unwrap();
  fs::write(root.join("other.txt"),b"test").unwrap();
+ let exported_dir=root.join("Exported");
+ fs::create_dir(&exported_dir).unwrap();
+ fs::write(exported_dir.join("clip_mix_1.mp4"),b"mp4").unwrap();
  let mut app=App::new(HWND::default(),root.clone(),root.clone());
- assert_eq!(app.files.len(),1);
- app.handle(json!({"cmd":"star","name":file}));
- assert_eq!(app.files[0]["star"],true);
+ assert_eq!(app.files.len(),3);
+ assert_eq!(app.file_path("clip_mix_1.mp4",Some("Exported")),Some(exported_dir.join("clip_mix_1.mp4")));
+ assert_eq!(app.file_path(file,Some("Exported")),None);
+ assert_eq!(app.files.iter().find(|f| f["name"]==file).unwrap()["exported"],false);
+ assert_eq!(app.files.iter().find(|f| f["name"]==legacy).unwrap()["exported"],true);
+ assert_eq!(app.files.iter().find(|f| f["name"]=="clip_mix_1.mp4").unwrap()["exported"],true);
+ app.handle(json!({"cmd":"star","name":file,"dir":""}));
+ assert_eq!(app.files.iter().find(|f| f["name"]==file).unwrap()["star"],true);
  let mut loaded=App::new(HWND::default(),root.clone(),root.clone());
- assert_eq!(loaded.files[0]["star"],true);
+ assert_eq!(loaded.files.iter().find(|f| f["name"]==file).unwrap()["star"],true);
  loaded.handle(json!({"cmd":"star","name":"../missing.mp4"}));
  assert!(!loaded.problem.is_empty());
- loaded.handle(json!({"cmd":"star","name":file}));
- assert_eq!(loaded.files[0]["star"],false);
- for f in [file,"empty.mp4","other.txt","settings.json"]{fs::remove_file(root.join(f)).unwrap();}
+ loaded.handle(json!({"cmd":"star","name":file,"dir":""}));
+ assert_eq!(loaded.files.iter().find(|f| f["name"]==file).unwrap()["star"],false);
+ // Missing file on media command must queue an error reply rather than silently returning.
+ loaded.handle(json!({"cmd":"export","name":"missing.mkv","dir":"","id":7}));
+ let reply=loaded.media_reply().unwrap();
+ assert_eq!(reply["media"]["cmd"],"export");
+ assert_eq!(reply["media"]["id"],7);
+ assert!(reply["media"]["error"].is_string());
+ assert!(!loaded.busy());
+ fs::remove_file(exported_dir.join("clip_mix_1.mp4")).unwrap();
+ fs::remove_dir(exported_dir).unwrap();
+ for f in [file,legacy,"empty.mp4","other.txt","settings.json"]{fs::remove_file(root.join(f)).unwrap();}
  fs::remove_dir(root).unwrap();
  }
  #[test]
@@ -767,6 +929,26 @@ mod tests {
  assert_eq!(loaded.files[0]["size"].as_u64(),Some(saved.size));
  assert_eq!(loaded.files[0]["time"].as_u64(),Some(saved.time));
  fs::remove_file(root.join(file)).unwrap();
+ fs::remove_file(root.join("settings.json")).unwrap();
+ fs::remove_dir(root).unwrap();
+ }
+ #[test]
+ fn exported_subfolder_does_not_collide_with_root_metadata(){
+ let root=std::env::temp_dir().join(format!("astra-collide-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+ fs::create_dir(&root).unwrap();
+ let exported_dir=root.join("Exported");
+ fs::create_dir(&exported_dir).unwrap();
+ fs::write(root.join("same.mp4"),b"root").unwrap();
+ fs::write(exported_dir.join("same.mp4"),b"exp").unwrap();
+ let mut app=App::new(HWND::default(),root.clone(),root.clone());
+ app.handle(json!({"cmd":"star","name":"same.mp4","dir":"Exported"}));
+ let root_item=app.files.iter().find(|f| f["name"]=="same.mp4"&&f["dir"]=="").unwrap();
+ let exp_item=app.files.iter().find(|f| f["name"]=="same.mp4"&&f["dir"]=="Exported").unwrap();
+ assert_eq!(root_item["star"],false);
+ assert_eq!(exp_item["star"],true);
+ fs::remove_file(exported_dir.join("same.mp4")).unwrap();
+ fs::remove_dir(exported_dir).unwrap();
+ fs::remove_file(root.join("same.mp4")).unwrap();
  fs::remove_file(root.join("settings.json")).unwrap();
  fs::remove_dir(root).unwrap();
  }

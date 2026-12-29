@@ -1,4 +1,3 @@
-#![windows_subsystem = "windows"]
 mod app;
 mod audio;
 mod engine;
@@ -11,12 +10,59 @@ use model::*;
 use std::{
     env, fs,
     io::Write,
-    os::windows::process::CommandExt,
+    os::windows::{io::AsRawHandle, process::CommandExt},
     path::Path,
     process::{Child, Command, Stdio},
 };
 
-fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -> Result<Child, String> {
+pub(crate) struct Job(windows::Win32::Foundation::HANDLE);
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+fn attach_job(child: &Child) -> Option<Job> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::*;
+    unsafe {
+        let job = CreateJobObjectW(None, None).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            std::ptr::from_ref(&info).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+        .is_ok()
+            && AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())).is_ok();
+        if ok {
+            Some(Job(job))
+        } else {
+            let _ = windows::Win32::Foundation::CloseHandle(job);
+            None
+        }
+    }
+}
+
+fn sync_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if let (Ok(sm), Ok(dm)) = (fs::metadata(src), fs::metadata(dst))
+        && sm.len() == dm.len()
+        && sm.modified().ok() == dm.modified().ok()
+    {
+        return Ok(());
+    }
+    match fs::copy(src, dst) {
+        Ok(_) => Ok(()),
+        Err(e) if dst.is_file() && e.raw_os_error() == Some(32) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -> Result<(Child, Option<Job>), String> {
     let bin = obs_bin();
     let en = lang == "en";
     if !bin.join("obs.dll").is_file() {
@@ -27,7 +73,7 @@ fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -
         ).into());
     }
     let stage = base.join("runtime");
-    let launch = || -> std::io::Result<Child> {
+    let launch = || -> std::io::Result<(Child, Option<Job>)> {
         fs::create_dir_all(&stage)?;
         fs::create_dir_all(clips)?;
         // libobs searches for its helpers relative to the host EXE, not obs.dll.
@@ -38,13 +84,13 @@ fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -
             "obs-nvenc-test.exe",
         ] {
             if bin.join(name).exists() {
-                fs::copy(bin.join(name), stage.join(name))?;
+                sync_file(&bin.join(name), &stage.join(name))?;
             }
         }
         let worker = stage.join("AstraEngine.exe");
-        fs::copy(env::current_exe()?, &worker)?;
+        sync_file(&env::current_exe()?, &worker)?;
         let path = format!("{};{}", bin.display(), env::var("PATH").unwrap_or_default());
-        Command::new(worker)
+        let child = Command::new(worker)
             .current_dir(&bin)
             .env("PATH", path)
             .env("ASTRACLIP_HOST_PID", std::process::id().to_string())
@@ -56,7 +102,9 @@ fn spawn_engine(base: &Path, clips: &Path, c: &Config, demo: bool, lang: &str) -
             .stderr(Stdio::piped())
             .stdout(fs::File::create(base.join("engine.log"))?)
             .creation_flags(0x08000000)
-            .spawn()
+            .spawn()?;
+        let job = attach_job(&child);
+        Ok((child, job))
     };
     launch().map_err(|e| e.to_string())
 }
@@ -88,7 +136,7 @@ std::process::exit(1)
                 seconds: 5,
                 ..Default::default()
             };
-            let mut child = spawn_engine(&base, &base, &c, true, "en").unwrap();
+            let (mut child, _job) = spawn_engine(&base, &base, &c, true, "en").unwrap();
             let mut log = fs::File::create(base.join("test.log")).unwrap();
             let mut saved = false;
             let mut rec_count = 0u32;

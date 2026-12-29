@@ -8,7 +8,7 @@ Switch the interface between Russian and English with the RU / EN toggle in the 
 
 ## First clip
 
-1. Unpack AstraClip-1.2.0.zip (keep the tools folder next to AstraClip.exe), run AstraClip.exe, and accept the Windows prompt. Admin rights are needed so the hotkeys also work in games running as administrator.
+1. Unpack AstraClip-1.2.1.zip (keep the tools folder next to AstraClip.exe), run AstraClip.exe, and accept the Windows prompt. Admin rights are needed so the hotkeys also work in games running as administrator.
 2. Wait until the status shows "Recording". You can minimize the window. By default AstraClip keeps the last 30 seconds in memory.
 3. Press F8 to save a replay clip. A "Clip saved" popup appears and a short sound plays. The file is saved to Videos -> AstraClip and opens from the Clips section.
 
@@ -34,7 +34,7 @@ Press F9 to start recording a video to MKV and press F9 again to stop and save i
 - Edit individual audio tracks: use the track lanes right above the video timeline. Right-click a lane to cut a section, keep only a section, add more kept sections on the same track, cut before or after a point, restore a cut section, or reset the track.
 - Zoom and scrub: use the zoom buttons (up to 40x), Ctrl + wheel, or Ctrl + -, Ctrl + +, and Ctrl + 0. Drag the ruler or playhead to scrub, scroll horizontally when zoomed in, or hold the middle mouse button to pan. Press Space to play or pause and Left/Right arrows to nudge the position.
 - Mute Discord, Spotify, music, or your microphone: uncheck the tracks under "Tracks" to the right of the video. They toggle immediately in preview and are left out of the export.
-- Save progress or export: "Save edits" remembers your cuts and muted tracks inside AstraClip without changing the original file. "Export to MP4" saves a separate MP4 next to the original and shows it in Explorer. The Copy button works for MP4 clips; export MKV clips to MP4 first to copy them.
+- Save progress or export: "Save edits" remembers your cuts and muted tracks inside AstraClip without changing the original file. "Export to MP4" saves a separate MP4 into the Exported subfolder inside your clips folder, shows it in Explorer, and lists it in the Exported section. The Copy button works for MP4 clips; export MKV clips to MP4 first to copy them.
 
 Toggle "Preview cuts" to skip removed parts during playback.
 
@@ -57,12 +57,36 @@ If you want a ready-to-share file without editing tracks later, choose MP4 with 
 
 Buffer length goes from 5 seconds to 5 minutes. You can record the primary monitor, a chosen monitor, or all monitors in one frame, at 24 to 120 FPS, original or 720p to 2160p height, and 2 to 80 Mbps. Settings, temporary previews, and engine.log are stored in %LOCALAPPDATA%\AstraClip.
 
+## Changes in 1.2.1
+
+### What's new
+
+- Added a separate Exported section in the sidebar. Exported MP4 videos are now saved to the Exported subfolder inside your clips folder, and the folder button switches between clips and exports.
+- Thumbnails in the library and recording notifications now appear faster without polling delays.
+- External MKV clips with other audio formats can now be previewed and exported to MP4.
+
+### Fixes
+
+- Fixed closing AstraClip while a clip is saving, a recording is finishing, or an MP4 is exporting so files no longer get cut short.
+- Fixed replay clips recorded in MP4 format showing up in Exported instead of Clips.
+- Fixed the player dialog getting stuck if a file was deleted or moved before opening or exporting, and fixed gallery thumbnails stopping on missing files.
+- Fixed the mute button on the video player not working on single-track MP4 files, and fixed brief audio leaks on tracks muted from the start.
+- Fixed Ctrl + Z undo not working on Russian keyboard layouts, Space double-toggling play/pause when the video player is focused, selection dragging stalling during zoomed auto-scroll, and stuck panning after middle-click drag.
+- Fixed apps that started playing sound mid-recording losing their track names when AstraClip is closed during an active recording.
+- Fixed startup failing when a custom storage folder is disconnected or unavailable: AstraClip now falls back to the default folder with a warning.
+- Fixed GPU auto-selection preferring integrated AMD graphics over a discrete NVIDIA card on hybrid systems.
+- Fixed the save sound falling back to the wrong audio device on some audio drivers.
+- Fixed favorites and saved edits colliding between files with the same name in Clips and Exported.
+- Fixed untitled track names staying in the previous language after switching between RU and EN, and fixed chapter titles overwriting the last audio track name.
+- Fixed Settings closing and discarding edits when a custom folder path is invalid, fixed blank display selection when a saved monitor is disconnected, and fixed hotkey conflict hints staying visible after fixing the key.
+- Fixed single-instance launch un-maximizing an already open window, fixed minimum window size scaling at high Windows DPI, and prevented leftover background processes after stopping capture.
+
 ## Changes in 1.2.0
 
 ### What's new
 
 - Multi-track MKV recordings open much faster without re-encoding audio for preview, and track toggles apply immediately.
-- Single-track and silent MP4 files open directly without copying, and MP4 export runs in one pass straight into the clips folder.
+- Single-track and silent MP4 files open directly without copying, and MP4 export runs in one pass without extra temporary copies.
 - Added editable audio track lanes above the video timeline with cut, keep only, multiple kept sections, cut before or after, restore section, and reset track actions.
 - Added timeline zoom up to 40x, a time ruler, sticky track labels, middle-mouse panning, edge auto-scroll, draggable selection boxes, and editor keyboard shortcuts.
 - Added a Storage folder setting under Settings -> Replay with a folder picker and reset to default.

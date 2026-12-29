@@ -1,36 +1,48 @@
 ### What's new
 
-- Opening multi-track MKV recordings is much faster because audio is no longer re-encoded for preview. Turning tracks on or off now applies immediately.
-- Single-track and silent MP4 files open straight from the clips folder without copying.
-- Exporting to MP4 now runs in one pass and writes directly to the clips folder without making extra full temporary copies.
-- Added editable audio track lanes right above the video timeline. Right-click a lane to cut a section, keep only a section, add more kept sections on the same track, cut before or after a point, restore a cut section, or reset the track.
-- Added timeline zoom up to 40x with buttons or Ctrl + wheel (plus Ctrl + -, Ctrl + +, and Ctrl + 0), a time ruler, sticky track labels, horizontal scrolling, middle-mouse panning, and edge auto-scroll while dragging.
-- The active cut or keep selection now shows its time range and can be dragged as a whole block. Added Space, Left/Right arrows, Enter, and Ctrl + Z shortcuts in the editor.
-- Added a Storage folder setting under Settings -> Replay with a folder picker and a button to return to the default Videos folder. Changing it updates the clips list and capture folder right away.
+- Added a separate Exported section in the sidebar. Exported MP4 videos are now saved to the Exported subfolder inside your clips folder, and the folder button switches between clips and exports.
+- Thumbnails in the library and recording notifications now appear faster without polling delays.
+- External MKV clips with other audio formats can now be previewed and exported to MP4.
 
 ### Fixes
 
-- Fixed "Cut here…" on long videos where the default 1-second selection placed both handles on top of each other. New selections now scale to the visible part of the timeline, and left/right handles sit outside the edges with larger grab areas.
-- Fixed dragging handles and the playhead so they no longer drop capture or snap back while dragging, and video seeking stays smooth on long recordings.
-- Cut sections on individual audio tracks are now muted live during preview without reloading the video.
+- Fixed closing AstraClip while a clip is saving, a recording is finishing, or an MP4 is exporting so files no longer get cut short.
+- Fixed replay clips recorded in MP4 format showing up in Exported instead of Clips.
+- Fixed the player dialog getting stuck if a file was deleted or moved before opening or exporting, and fixed gallery thumbnails stopping on missing files.
+- Fixed the mute button on the video player not working on single-track MP4 files, and fixed brief audio leaks on tracks muted from the start.
+- Fixed Ctrl + Z undo not working on Russian keyboard layouts, Space double-toggling play/pause when the video player is focused, selection dragging stalling during zoomed auto-scroll, and stuck panning after middle-click drag.
+- Fixed apps that started playing sound mid-recording losing their track names when AstraClip is closed during an active recording.
+- Fixed startup failing when a custom storage folder is disconnected or unavailable: AstraClip now falls back to the default folder with a warning.
+- Fixed GPU auto-selection preferring integrated AMD graphics over a discrete NVIDIA card on hybrid systems.
+- Fixed the save sound falling back to the wrong audio device on some audio drivers.
+- Fixed favorites and saved edits colliding between files with the same name in Clips and Exported.
+- Fixed untitled track names staying in the previous language after switching between RU and EN, and fixed chapter titles overwriting the last audio track name.
+- Fixed Settings closing and discarding edits when a custom folder path is invalid, fixed blank display selection when a saved monitor is disconnected, and fixed hotkey conflict hints staying visible after fixing the key.
+- Fixed single-instance launch un-maximizing an already open window, fixed minimum window size scaling at high Windows DPI, and prevented leftover background processes after stopping capture.
 
 <details>
 <summary><b>Русский</b></summary>
 
 ### Что нового
 
-- Многодорожечные записи MKV открываются заметно быстрее: звук больше не перекодируется для предпросмотра. Включение и выключение дорожек срабатывает мгновенно.
-- Файлы MP4 с одной дорожкой или без звука открываются напрямую из папки клипов без копирования.
-- Экспорт в MP4 теперь выполняется за один проход и сразу сохраняется в папку клипов без лишних полных временных копий.
-- Над шкалой видео появились отдельные полосы для редактирования каждой звуковой дорожки. По правому клику можно вырезать участок, оставить только нужный фрагмент, добавить ещё несколько оставляемых участков на той же дорожке, вырезать всё до или после точки, вернуть вырезанный участок или сбросить дорожку.
-- Добавлен масштаб шкалы до 40x (кнопки, Ctrl + колесо, а также Ctrl + -, Ctrl + + и Ctrl + 0), линейка времени, закреплённые названия дорожек слева, горизонтальная прокрутка, перемещение зажатым колесом мыши и автопрокрутка у краёв при перетаскивании.
-- Выделенный участок показывает диапазон времени и его можно двигать целиком. В редакторе добавлены горячие клавиши: Space, стрелки влево и вправо, Enter и Ctrl + Z.
-- В разделе Настройки -> Откат появилась настройка «Папка хранения» с выбором папки и возвратом к папке «Видео» по умолчанию. При смене папки список клипов и место сохранения обновляются сразу.
+- В боковой панели появился отдельный раздел «Экспортированные». Экспортированные MP4 теперь сохраняются в папку Exported внутри папки клипов, а кнопка папки переключается между клипами и экспортами.
+- Превью в библиотеке и уведомления о сохранении теперь появляются быстрее без лишних задержек.
+- Внешние файлы MKV с другими форматами звука теперь открываются в предпросмотре и экспортируются в MP4.
 
 ### Исправления
 
-- Исправлен пункт «Вырезать здесь…» на длинных роликах, где старое выделение на 1 секунду ставило обе ручки друг на друга. Теперь ширина выделения подбирается под видимую часть шкалы, а левая и правая ручки разведены по краям с увеличенной областью захвата.
-- Исправлено перетаскивание ручек и ползунка времени: они больше не срываются и не откатываются назад, а перемотка на длинных записях идёт плавно.
-- Вырезанные участки на отдельных звуковых дорожках теперь глушатся сразу во время предпросмотра без перезагрузки видео.
+- Исправлено закрытие AstraClip во время сохранения клипа, завершения записи или экспорта MP4: теперь программа ждёт завершения и не портит файлы.
+- Исправлена ошибка, из-за которой откаты, записанные в формате MP4, попадали в «Экспортированные» вместо «Клипов».
+- Исправлено зависание окна редактора, если файл успели удалить или переместить до открытия или экспорта, а также остановка загрузки превью в галерее.
+- Исправлена кнопка отключения звука в плеере для однодорожечных MP4 и короткое проскакивание звука на дорожках, вырезанных с самого начала.
+- Исправлена отмена по Ctrl + Z на русской раскладке, двойное срабатывание пробела при фокусе на видео, зависание перетаскивания выделения при автопрокрутке в масштабе и залипание прокрутки средней кнопкой мыши.
+- Исправлена потеря названий дорожек у приложений, которые начали играть звук в середине записи, если закрыть AstraClip во время активной записи.
+- Исправлен сбой запуска, если выбранная папка хранения отключена или недоступна: теперь AstraClip переключается на папку по умолчанию и показывает предупреждение.
+- Исправлен автовыбор видеокарты на системах со встроенной графикой AMD и дискретной картой NVIDIA.
+- Исправлен вывод сигнала сохранения на некоторых звуковых драйверах, где звук уходил не на устройство игры.
+- Исправлено пересечение избранного и сохранённых правок у файлов с одинаковым именем в «Клипах» и «Экспортированных».
+- Исправлены названия безымянных дорожек после смены языка между RU и EN, а также перезапись имени последней дорожки названием главы из файла.
+- Исправлено закрытие настроек с потерей правок при неверном пути к папке, пустой список экрана при отключённом сохранённом мониторе и зависшее предупреждение о совпадении клавиш после исправления.
+- Исправлен повторный запуск программы, который сворачивал развёрнутое окно, исправлен минимальный размер окна при высоком масштабе Windows и устранены зависшие фоновые процессы после остановки захвата.
 
 </details>

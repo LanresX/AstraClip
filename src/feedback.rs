@@ -135,17 +135,41 @@ fn play_buffer(pid: u32) -> windows::core::Result<()> {
             AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
             3_500_000, 0, &audio_format, None,
         )?;
-        let frames = pcm.len() as u32 / 2;
-        if client.GetBufferSize()? < frames {
+        let total_frames = pcm.len() as u32 / 2;
+        let buffer_frames = client.GetBufferSize()?;
+        if buffer_frames == 0 {
             return Err(windows::core::Error::from(E_FAIL));
         }
         let render: IAudioRenderClient = client.GetService()?;
-        let buffer = render.GetBuffer(frames)?;
-        std::ptr::copy_nonoverlapping(pcm.as_ptr(), buffer, pcm.len());
-        render.ReleaseBuffer(frames, 0)?;
+        let mut written = 0u32;
+        let first = total_frames.min(buffer_frames);
+        let buffer = render.GetBuffer(first)?;
+        std::ptr::copy_nonoverlapping(pcm.as_ptr(), buffer, first as usize * 2);
+        render.ReleaseBuffer(first, 0)?;
+        written += first;
         client.Start()?;
-        let duration = std::time::Duration::from_millis(1000 * u64::from(frames) / u64::from(rate) + 60);
-        std::thread::sleep(duration);
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_millis(1000 * u64::from(total_frames) / u64::from(rate) + 500);
+        while written < total_frames && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            let padding = client.GetCurrentPadding()?;
+            let avail = buffer_frames.saturating_sub(padding);
+            if avail == 0 {
+                continue;
+            }
+            let chunk = (total_frames - written).min(avail);
+            let buffer = render.GetBuffer(chunk)?;
+            std::ptr::copy_nonoverlapping(
+                pcm.as_ptr().add(written as usize * 2),
+                buffer,
+                chunk as usize * 2,
+            );
+            render.ReleaseBuffer(chunk, 0)?;
+            written += chunk;
+        }
+        while client.GetCurrentPadding()? > 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let _ = client.Stop();
         Ok(())
     }

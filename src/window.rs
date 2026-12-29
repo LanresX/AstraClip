@@ -4,12 +4,33 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
         Foundation::*,
-        System::LibraryLoader::GetModuleHandleW,
+        System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
         UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
     },
     core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const WM_APP_CLOSE: u32 = WM_APP + 1;
+const WM_APP_WAKE: u32 = WM_APP + 2;
+
+pub fn wake_raw(hwnd: usize) {
+    if hwnd != 0 {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(hwnd as _)), WM_APP_WAKE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+struct InstanceLock(HANDLE);
+impl Drop for InstanceLock {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+}
 thread_local! {
  static CONTROLLER:RefCell<Option<ICoreWebView2Controller>>=const{RefCell::new(None)};
 }
@@ -41,7 +62,14 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             WM_GETMINMAXINFO => {
                 let info = &mut *(lp.0 as *mut MINMAXINFO);
-                info.ptMinTrackSize = POINT { x: 790, y: 580 };
+                let dpi = match GetDpiForWindow(hwnd) {
+                    0 => 96,
+                    v => v as i32,
+                };
+                info.ptMinTrackSize = POINT {
+                    x: 790 * dpi / 96,
+                    y: 580 * dpi / 96,
+                };
                 LRESULT(0)
             }
             WM_DPICHANGED => {
@@ -58,7 +86,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 LRESULT(0)
             }
             WM_CLOSE => {
-                PostQuitMessage(0);
+                let _ = PostMessageW(Some(hwnd), WM_APP_CLOSE, WPARAM(0), LPARAM(0));
                 LRESULT(0)
             }
             _ => DefWindowProcW(hwnd, msg, wp, lp),
@@ -99,11 +127,39 @@ fn controller(hwnd: HWND, cache: HSTRING) -> Result<ICoreWebView2Controller> {
 pub fn run() -> Result<()> {
     unsafe {
         windows::Win32::System::Ole::OleInitialize(None)?;
-        if let Ok(hwnd) = FindWindowW(w!("AstraClipMain"), None) {
-            let _ = ShowWindow(hwnd, SW_RESTORE);
-            let _ = SetForegroundWindow(hwnd);
-            return Ok(());
+        struct OleGuard;
+        impl Drop for OleGuard {
+            fn drop(&mut self) {
+                unsafe { windows::Win32::System::Ole::OleUninitialize() }
+            }
         }
+        let _ole = OleGuard;
+        let _lock = match CreateMutexW(None, false, w!("Local\\AstraClipSingleInstance")) {
+            Ok(mutex) => {
+                let exists = GetLastError() == ERROR_ALREADY_EXISTS;
+                let lock = InstanceLock(mutex);
+                if exists {
+                    if let Ok(hwnd) = FindWindowW(w!("AstraClipMain"), None) {
+                        if IsIconic(hwnd).as_bool() {
+                            let _ = ShowWindow(hwnd, SW_RESTORE);
+                        }
+                        let _ = SetForegroundWindow(hwnd);
+                    }
+                    return Ok(());
+                }
+                Some(lock)
+            }
+            Err(_) => {
+                if let Ok(hwnd) = FindWindowW(w!("AstraClipMain"), None) {
+                    if IsIconic(hwnd).as_bool() {
+                        let _ = ShowWindow(hwnd, SW_RESTORE);
+                    }
+                    let _ = SetForegroundWindow(hwnd);
+                    return Ok(());
+                }
+                None
+            }
+        };
         let base =
             PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("Нет LOCALAPPDATA")?).join("AstraClip");
         let folder = CoTaskMemPWSTR::from(SHGetKnownFolderPath(
@@ -113,7 +169,6 @@ pub fn run() -> Result<()> {
         )?);
         let default_clips = PathBuf::from(folder.to_string()).join("AstraClip");
         fs::create_dir_all(&base)?;
-        let _ = crate::app::load_clips_dir(&base, default_clips.clone());
         let instance = HINSTANCE(GetModuleHandleW(None)?.0);
         let wc = WNDCLASSW {
             hInstance: instance,
@@ -221,13 +276,17 @@ pub fn run() -> Result<()> {
             } else if msg.hwnd == hwnd && msg.message == WM_INPUT {
                 app.on_raw_input(msg.time, msg.lParam);
                 DispatchMessageW(&msg);
-            } else if msg.hwnd == hwnd && msg.message == WM_TIMER {
+            } else if msg.hwnd == hwnd && matches!(msg.message, WM_TIMER | WM_APP_WAKE) {
                 app.poll();
                 while let Some((kind, sound, target, en)) = app.take_saved_feedback() {
                     feedback.show(kind, sound, target, en);
                 }
-            } else if msg.hwnd == hwnd && msg.message == WM_CLOSE && app.busy() {
-                app.handle(serde_json::json!({"cmd":"wait"}));
+            } else if msg.hwnd == hwnd && msg.message == WM_APP_CLOSE {
+                if app.busy() {
+                    app.handle(serde_json::json!({"cmd":"wait"}));
+                } else {
+                    PostQuitMessage(0);
+                }
             } else {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -252,6 +311,7 @@ pub fn run() -> Result<()> {
             }
         }
         app.stop();
+        app.media.shutdown();
         CONTROLLER.with(|v| v.replace(None));
         ctl.Close()?;
         let _=app.media.prepare();

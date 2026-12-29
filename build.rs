@@ -84,7 +84,7 @@ fn main() {
         .status()
         .is_ok_and(|x| x.success())
     {
-        println!("cargo:rustc-link-arg={}", out.join("astra.res").display());
+        println!("cargo:rustc-link-arg-bin=AstraClip={}", out.join("astra.res").display());
     } else {
         println!("cargo:warning=Windows SDK rc.exe unavailable, skipping icon")
     }

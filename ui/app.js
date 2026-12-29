@@ -27,8 +27,10 @@ ru:{
   locale:'ru-RU',
   sectionsAria:'Разделы',
   clips:'Клипы',
+  exported:'Экспортированные',
   settings:'Настройки',
   clipsFolder:'Папка клипов',
+  exportsFolder:'Папка экспортов',
   langAria:'Язык интерфейса',
   captureAria:'Запись',
   saveClipAria:'Сохранить клип',
@@ -78,6 +80,8 @@ ru:{
   recKey:'Клавиша записи видео (MKV)',
   recAddCombo:'Ctrl + Shift для записи',
   hotkeyConflict:'Клавиши сохранения и записи должны различаться.',
+  invalidClipsDir:'Укажите полный путь к папке, например D:\\Clips.',
+  disconnectedDisplay:'(отключён)',
   appAudio:'Звук приложений',
   audioAuto:'Отдельные дорожки (авто)',
   audioSystem:'Весь системный звук',
@@ -155,6 +159,8 @@ ru:{
   emptySearch:'Клипы не найдены',
   emptyFav:'Нет избранных клипов',
   emptyNone:'Пока нет клипов',
+  emptyExported:'Пока нет экспортированных видео',
+  emptyExportedHint:'Откройте клип и нажмите «Экспорт в MP4».',
   emptyHintBefore:'Нажмите ',
   emptyHintAfter:', чтобы сохранить клип.',
   openClip:'Открыть клип {title}',
@@ -186,8 +192,10 @@ en:{
   locale:'en-US',
   sectionsAria:'Sections',
   clips:'Clips',
+  exported:'Exported',
   settings:'Settings',
   clipsFolder:'Clips folder',
+  exportsFolder:'Exports folder',
   langAria:'Interface language',
   captureAria:'Recording',
   saveClipAria:'Save clip',
@@ -237,6 +245,8 @@ en:{
   recKey:'Record hotkey (MKV)',
   recAddCombo:'Ctrl + Shift for recording',
   hotkeyConflict:'Save and record hotkeys must be different.',
+  invalidClipsDir:'Enter a full folder path, e.g. D:\\Clips.',
+  disconnectedDisplay:'(disconnected)',
   appAudio:'App audio',
   audioAuto:'Separate tracks (auto)',
   audioSystem:'All system audio',
@@ -314,6 +324,8 @@ en:{
   emptySearch:'No clips found',
   emptyFav:'No favorite clips',
   emptyNone:'No clips yet',
+  emptyExported:'No exported videos yet',
+  emptyExportedHint:'Open a clip and click Export to MP4.',
   emptyHintBefore:'Press ',
   emptyHintAfter:' to save a clip.',
   openClip:'Open clip {title}',
@@ -405,8 +417,8 @@ function dayLabel(timestamp){
  return day.toDateString()===now.toDateString()?t('yesterday'):dayFormat.format(day)
 }
 const mkv=f=>/\.mkv$/i.test(f.name)
-const url=f=>'https://clips.astra.invalid/'+encodeURIComponent(f.name)
-let state,filter=false,reverse=false,playing,toastTimer,lastGrid,recTimer=null,recStartedAt=0
+const url=f=>'https://clips.astra.invalid/'+(f.dir?encodeURIComponent(f.dir)+'/':'')+encodeURIComponent(f.name)
+let state,view='clips',filter=false,reverse=false,playing,toastTimer,lastGrid,recTimer=null,recStartedAt=0,savingConfig=false
 const defaults={container:"mkv",seconds:30,fps:60,height:1080,mbps:16,key:8,key_combo:false,rec_key:9,rec_key_combo:false,display:'primary',method:0,encoder:'auto',mic:false,cursor:true,save_sound:true}
 let pickedApps=[]
 
@@ -477,14 +489,24 @@ function update(s){
  $('save').disabled=s.saving||(s.active&&!s.ready)
  updateRecTimer(s)
  syncRecButton()
- $('folder').title=s.folder
+ function syncFolderButton(){
+   if(!state)return
+   const isExp=view==='exported'
+   $('folder').querySelector('span').textContent=t(isExp?'exportsFolder':'clipsFolder')
+   $('folder').title=isExp?(state.exportFolder||state.folder):state.folder
+ }
+ syncFolderButton()
  $('clips_dir').placeholder=s.defaultFolder||t('defaultFolderPlaceholder')
  if(s.pickedFolder)$('clips_dir').value=s.pickedFolder
+ if(savingConfig){
+   savingConfig=false
+   if(!s.error)page('clips')
+ }
  $('hint').textContent=recBusy?t('recStopResetHint'):s.active?t('resetHint'):''
  if(playing)paintLike()
  render(langChanged)
 }
-let posterTarget=null,serial=0,playerId=0,tracks=[],muted=[],exporting=false,directAudio=false,audioEls=new Map()
+let posterTarget=null,serial=0,playerId=0,tracks=[],muted=[],exporting=false,directAudio=false,audioEls=new Map(),userMuted=false,programmaticMute=false
 let queue=[],generation=0,loading=false
 const observer=new IntersectionObserver(entries=>{
  for(const e of entries)if(e.isIntersecting){
@@ -500,7 +522,7 @@ function next(){
  loading=true
  if(thumb.dataset.mkv){
    posterTarget=thumb
-   send('poster',{name:thumb.title,id:++serial})
+   send('poster',{name:thumb.title,dir:thumb.dataset.dir||'',id:++serial})
    return
  }
  const v=document.createElement('video'),id=generation
@@ -528,11 +550,13 @@ function next(){
 }
 function render(force=false){
  if(!state)return
+ const isExp=view==='exported'
+ $('libraryTitle').textContent=t(isExp?'exported':'clips')
  const q=$('query').value.trim().toLowerCase()
- const key=JSON.stringify([lang,state.files,keyLabel(state.config),state.ready,q,filter,reverse])
+ const key=JSON.stringify([lang,view,state.files,keyLabel(state.config),state.ready,q,filter,reverse])
  if(!force&&key===lastGrid)return
  generation++;lastGrid=key;observer.disconnect();queue=[]
- const files=state.files.filter(f=>(!filter||f.star)&&(f.name+' '+date(f)+' '+dayLabel(f.time)).toLowerCase().includes(q))
+ const files=state.files.filter(f=>(!!f.exported===isExp)&&(!filter||f.star)&&(f.name+' '+date(f)+' '+dayLabel(f.time)).toLowerCase().includes(q))
  if(reverse)files.reverse()
  $('favorite').classList.toggle('active',filter)
  $('favorite').setAttribute('aria-pressed',String(filter))
@@ -542,13 +566,17 @@ function render(force=false){
  $('sort').setAttribute('aria-label',t('sortAria',{order:order.textContent}))
  $('grid').replaceChildren()
  $('empty').hidden=!!files.length
- $('empty').querySelector('h2').textContent=t(q?'emptySearch':filter?'emptyFav':'emptyNone')
+ $('empty').querySelector('h2').textContent=t(q?'emptySearch':filter?'emptyFav':isExp?'emptyExported':'emptyNone')
  const emptyGuide=$('empty').querySelector('p')
  emptyGuide.replaceChildren()
- if(!q&&!filter&&state.ready){
-   const keycap=document.createElement('kbd')
-   keycap.textContent=keyLabel(state.config)
-   emptyGuide.replaceChildren(t('emptyHintBefore'),keycap,t('emptyHintAfter'))
+ if(!q&&!filter){
+   if(isExp){
+     emptyGuide.textContent=t('emptyExportedHint')
+   }else if(state.ready){
+     const keycap=document.createElement('kbd')
+     keycap.textContent=keyLabel(state.config)
+     emptyGuide.replaceChildren(t('emptyHintBefore'),keycap,t('emptyHintAfter'))
+   }
  }
  let groupKey='',row=null
  for(const f of files){
@@ -568,14 +596,14 @@ function render(force=false){
  el.className='card'
  el.innerHTML='<button class="thumb"><canvas></canvas><span class="play">'+icon('play')+'</span><span class="stamp">MP4</span></button><button class="star'+(f.star?' active':'')+'" title="'+t('favorite')+'">'+icon('heart')+'</button><div class="meta"><strong></strong></div>'
  const thumb=el.firstChild
- thumb.dataset.url=url(f);thumb.title=f.name
+ thumb.dataset.url=url(f);thumb.dataset.dir=f.dir||'';thumb.title=f.name
  thumb.setAttribute('aria-label',t('openClip',{title:title(f)}))
  if(mkv(f)){thumb.dataset.mkv='1';thumb.querySelector('.stamp').textContent='MKV'}
  thumb.onclick=()=>openPlayer(f)
  const star=el.querySelector('.star')
  star.setAttribute('aria-label',t('favorite'))
  star.setAttribute('aria-pressed',String(f.star))
- star.onclick=()=>send('star',{name:f.name})
+ star.onclick=()=>send('star',{name:f.name,dir:f.dir||''})
  el.querySelector('strong').textContent=isAutoName(f)?dateTime.format(f.time):title(f)
  if(isRec(f)){
    const badge=document.createElement('span')
@@ -589,7 +617,7 @@ function render(force=false){
 }
 function paintLike(){
  $('like').innerHTML=icon('heart')
- const starred=!!state.files.find(f=>f.name===playing.name)?.star
+ const starred=!!state.files.find(f=>f.name===playing.name&&(f.dir||'')===(playing.dir||''))?.star
  $('like').classList.toggle('active',starred)
  $('like').setAttribute('aria-pressed',String(starred))
 }
@@ -624,7 +652,12 @@ function applyAudioLevels(){
  const useCuts=$('editPreview').checked
  if(directAudio){
    const first=tracks[0]
-   v.muted=!first||muted.includes(first.index)||(useCuts&&isTrackCutAt(first.index,v.currentTime))
+   const trackMuted=!first||muted.includes(first.index)||(useCuts&&isTrackCutAt(first.index,v.currentTime))
+   const nextMuted=userMuted||trackMuted
+   if(v.muted!==nextMuted){
+     programmaticMute=true
+     v.muted=nextMuted
+   }
    return
  }
  for(const [index,el] of audioEls){
@@ -633,9 +666,9 @@ function applyAudioLevels(){
  }
 }
 function syncAudio(forceSeek=false){
+ applyAudioLevels()
  if(directAudio||!audioEls.size)return
  const v=$('movie')
- applyAudioLevels()
  const active=!v.paused&&!v.seeking&&!v.ended&&!document.hidden
  for(const el of audioEls.values()){
    el.playbackRate=v.playbackRate
@@ -666,10 +699,9 @@ function playFile(src,trackList){
      el.preload='auto'
      el.onloadedmetadata=()=>{
        if(!playing)return
-       el.volume=v.volume
-       el.muted=v.muted||muted.includes(tr.index)
        el.playbackRate=v.playbackRate
        if(v.currentTime>0&&Number.isFinite(el.duration))el.currentTime=Math.min(v.currentTime,el.duration)
+       applyAudioLevels()
        if(!v.paused&&!v.seeking&&!v.ended&&!document.hidden)el.play().catch(()=>{})
      }
      el.src='https://preview.astra.invalid/'+tr.src+'?v='+Date.now()
@@ -686,6 +718,7 @@ function playFile(src,trackList){
 function resetMovie(){
  const v=$('movie')
  clearAudioEls()
+ userMuted=false;programmaticMute=false
  v.onloadedmetadata=v.onerror=null
  v.pause();v.muted=false;v.removeAttribute('src');v.load()
 }
@@ -696,7 +729,7 @@ function prepareMix(){
  edit.loading=true;paintEdit()
  for(const input of $('tracks').querySelectorAll('input'))input.disabled=true
  playerId=++serial
- send('preview',{name:playing.name,id:playerId})
+ send('preview',{name:playing.name,dir:playing.dir||'',id:playerId})
 }
 function paintTracks(){
  $('tracks').replaceChildren()
@@ -738,7 +771,7 @@ function receive(r){
    $('mixHint').textContent=r.error||trackStatus()
    if(r.file)$('editStatus').textContent=t('mp4Saved')
    paintTracks();paintEdit()
-   if(r.file)send('show',{name:r.file})
+   if(r.file)send('show',{name:r.file,dir:r.dir||'Exported'})
    return
  }
  if(r.error){$('mixHint').textContent=r.error;edit.loading=false;paintEdit();return}
@@ -758,7 +791,7 @@ $('export').onclick=()=>{
  $('export').textContent=t('exporting')
  paintTracks();paintEdit()
  const segments=hasCuts()?keptRanges():null
- send('export',{name:playing.name,id:playerId,muted,segments,audioCuts:edit.audioCuts})
+ send('export',{name:playing.name,dir:playing.dir||'',id:playerId,muted,segments,audioCuts:edit.audioCuts,duration:edit.duration})
 }
 function closePlayer(){
  if(!$('player').open)return
@@ -776,28 +809,38 @@ $('player').oncancel=e=>{
 }
 $('close').onclick=closePlayer
 $('player').onclick=e=>{if(!exporting&&e.target===$('player'))closePlayer()}
-$('like').onclick=()=>send('star',{name:playing.name})
-$('copy').onclick=()=>send('copy',{name:playing.name})
-$('show').onclick=()=>send('show',{name:playing.name})
+$('like').onclick=()=>send('star',{name:playing.name,dir:playing.dir||''})
+$('copy').onclick=()=>send('copy',{name:playing.name,dir:playing.dir||''})
+$('show').onclick=()=>send('show',{name:playing.name,dir:playing.dir||''})
 $('query').oninput=()=>render()
 $('favorite').onclick=()=>{filter=!filter;render()}
 $('sort').onclick=()=>{reverse=!reverse;render()}
 $('refresh').onclick=()=>{lastGrid=null;send('refresh')}
-$('folder').onclick=()=>send('folder')
+$('folder').onclick=()=>send('folder',{target:view==='exported'?'exported':'clips'})
 $('dismiss').onclick=()=>send('dismiss')
 $('save').onclick=()=>send(state.active?'save':'start')
 $('record').onclick=()=>send('rec_toggle')
 $('langRu').onclick=()=>send('lang',{lang:'ru'})
 $('langEn').onclick=()=>send('lang',{lang:'en'})
 document.onvisibilitychange=()=>{if(!document.hidden)next();else{$('movie').pause();syncAudio(false)}}
-function page(settings){
- $('library').hidden=settings;$('prefs').hidden=!settings
- $('home').classList.toggle('on',!settings)
- $('settings').classList.toggle('on',settings)
- $('home').setAttribute('aria-current',settings?'false':'page')
- $('settings').setAttribute('aria-current',settings?'page':'false')
+function page(target){
+ if(typeof target==='boolean')target=target?'settings':'clips'
+ view=target
+ const isSettings=view==='settings'
+ $('library').hidden=isSettings;$('prefs').hidden=!isSettings
+ $('home').classList.toggle('on',view==='clips')
+ $('exported').classList.toggle('on',view==='exported')
+ $('settings').classList.toggle('on',isSettings)
+ $('home').setAttribute('aria-current',view==='clips'?'page':'false')
+ $('exported').setAttribute('aria-current',view==='exported'?'page':'false')
+ $('settings').setAttribute('aria-current',isSettings?'page':'false')
  window.scrollTo(0,0)
- if(settings&&state)populate(state.config)
+ if(isSettings&&state)populate(state.config)
+ else render(true)
+ if(state){
+   $('folder').querySelector('span').textContent=t(view==='exported'?'exportsFolder':'clipsFolder')
+   $('folder').title=view==='exported'?(state.exportFolder||state.folder):state.folder
+ }
 }
 for(let k=1;k<=11;k++){$('key').add(new Option('F'+k,k));$('rec_key').add(new Option('F'+k,k))}
 for(const o of $('height').options)if(o.value!=='0'){o.value=o.text;o.text+='p'}
@@ -809,6 +852,9 @@ for(const n of [15,30,60,120,300]){
 function populate(c){
  $('display').replaceChildren(new Option(t('primaryMonitor'),'primary'),new Option(t('allMonitors'),'all'))
  state.monitors.forEach((d,i)=>$('display').add(new Option(t('displayN',{i:i+1,w:d.w,h:d.h}),d.name)))
+ if(c.display&&![...$('display').options].some(o=>o.value===c.display)){
+   $('display').add(new Option(c.display+' '+t('disconnectedDisplay'),c.display))
+ }
  for(const key of Object.keys(defaults)){
  const v=c[key]
  if(typeof v==='boolean')$(key).checked=v
@@ -818,8 +864,17 @@ function populate(c){
  $('appQuery').value=''
  $('clips_dir').value=c.clips_dir||''
  $('audioMode').value=c.selected_only?'selected':c.audio===false?'off':c.auto_tracks!==false && c.container==='mkv'?'auto':'system'
+ syncHotkeyConflict()
  showPicker()
  estimate()
+}
+function syncHotkeyConflict(){
+ if(!state)return
+ const conflict=+$('key').value===+$('rec_key').value&&$('key_combo').checked===$('rec_key_combo').checked
+ const recShortcut=recKeyLabel(state.config)
+ $('recShortcutStatus').textContent=conflict?t('hotkeyConflict')
+   :state.recHotkey==='unavailable'?t('hotkeyUnavailable',{key:recShortcut})
+   :state.recHotkey==='shared'?t('hotkeyShared',{key:recShortcut}):''
 }
 function showPicker(){
  $('audioPicker').hidden=$('audioMode').value!=='selected'
@@ -897,7 +952,7 @@ function estimate(){
  quality.textContent=$('encoder').value==='cpu'?t('cpuWarning'):''
  quality.hidden=!quality.textContent
 }
-$('options').oninput=estimate
+$('options').oninput=()=>{estimate();syncHotkeyConflict()}
 $('mic').onchange=()=>{if(!$('audioPicker').hidden)renderApps()}
 $('container').onchange=()=>{
  if($('container').value==='mp4'&&$('audioMode').value==='auto')$('audioMode').value='system'
@@ -922,22 +977,29 @@ $('options').onsubmit=e=>{
  config[key]=typeof v==='boolean'?el.checked:typeof v==='number'?+el.value:el.value
  }
  config.clips_dir=$('clips_dir').value.trim()
+ if(config.clips_dir&&(config.clips_dir.length>240||/[\x00-\x1f]/.test(config.clips_dir)||!/^([A-Za-z]:[\\/]|\\\\[^\\/]+\\[^\\/]+)/.test(config.clips_dir))){
+   $('hint').textContent=t('invalidClipsDir')
+   $('clips_dir').focus()
+   return
+ }
  if(config.key===config.rec_key&&config.key_combo===config.rec_key_combo){
    $('recShortcutStatus').textContent=t('hotkeyConflict')
    $('recShortcutStatus').scrollIntoView({block:'nearest'})
    $('rec_key').focus()
    return
  }
- send('config',{config});page(false)
+ savingConfig=true
+ send('config',{config})
 }
 $('browseFolder').onclick=()=>send('pick_folder')
 $('resetFolder').onclick=()=>{$('clips_dir').value=''}
-$('settings').onclick=()=>page(true)
+$('exported').onclick=()=>page('exported')
+$('settings').onclick=()=>page('settings')
 document.querySelectorAll('[data-section]').forEach(button=>{
  button.onclick=()=>$(button.dataset.section).scrollIntoView({block:'start'})
 })
 $('reset').onclick=()=>populate(defaults)
-$('home').onclick=$('back').onclick=()=>page(false)
+$('home').onclick=$('back').onclick=()=>page('clips')
 
 const movie=$('movie')
 const minSegment=.1
@@ -1297,7 +1359,6 @@ function paintEdit(){
  paintRuler()
  $('videoLaneLabel').classList.toggle('active',edit.target==='video')
  $('videoLaneLabel').disabled=inactive||selecting
- $('videoLaneLabel').onclick=()=>selectTarget('video')
  $('zoomOut').disabled=inactive||edit.zoom<=1
  $('zoomIn').disabled=inactive||edit.zoom>=40
  $('zoomFit').disabled=inactive||edit.zoom<=1
@@ -1408,19 +1469,17 @@ for(const [id,[key,isCut]] of Object.entries(handles)){
   else finishTrim(before)
  }
 }
+$('videoLaneLabel').onclick=()=>selectTarget('video')
 $('cutSelection').onpointerdown=e=>{
  if(!edit.selection||edit.loading||exporting)return
- const startX=e.clientX
+ const startTime=clientToTime(e.clientX)
  const [a0,b0]=edit.selection.range
  const span=b0-a0
  const isVideo=edit.selection.target==='video'
  const loBound=isVideo?edit.start:0
  const hiBound=isVideo?edit.end:edit.duration
- const rect=$('timelineInner').getBoundingClientRect()
- if(rect.width<=0)return
- const scale=edit.duration/rect.width
  startDrag(e,cx=>{
-   const delta=(cx-startX)*scale
+   const delta=clientToTime(cx)-startTime
    const na=Math.round(clamp(a0+delta,loBound,hiBound-span)*1000)/1000
    edit.selection.range=[na,na+span]
    scheduleSeek(na)
@@ -1473,15 +1532,20 @@ $('timelineViewport').addEventListener('wheel',e=>{
 $('timelineViewport').addEventListener('pointerdown',e=>{
  if(e.button!==1||edit.zoom<=1)return
  e.preventDefault()
+ stopActiveDrag()
  const vp=$('timelineViewport')
  const startX=e.clientX,startScroll=vp.scrollLeft
  const onMove=ev=>{vp.scrollLeft=startScroll-(ev.clientX-startX)}
  const onUp=()=>{
    window.removeEventListener('pointermove',onMove,true)
    window.removeEventListener('pointerup',onUp,true)
+   window.removeEventListener('pointercancel',onUp,true)
+   activeDrag=null
  }
+ activeDrag={cleanup:onUp}
  window.addEventListener('pointermove',onMove,true)
  window.addEventListener('pointerup',onUp,true)
+ window.addEventListener('pointercancel',onUp,true)
 })
 $('zoomIn').onclick=()=>setZoom(edit.zoom*1.5)
 $('zoomOut').onclick=()=>setZoom(edit.zoom/1.5)
@@ -1491,11 +1555,11 @@ window.addEventListener('keydown',e=>{
  if(!playing||!$('player').open)return
  const tag=document.activeElement?.tagName
  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return
- if(e.ctrlKey&&(e.key==='='||e.key==='+')){e.preventDefault();setZoom(edit.zoom*1.5)}
- else if(e.ctrlKey&&e.key==='-'){e.preventDefault();setZoom(edit.zoom/1.5)}
- else if(e.ctrlKey&&e.key==='0'){e.preventDefault();setZoom(1)}
- else if(e.ctrlKey&&e.key.toLowerCase()==='z'&&edit.undo.length&&!edit.loading&&!exporting){e.preventDefault();$('undoEdit').click()}
- else if(e.key===' '&&tag!=='BUTTON'){
+ if(e.ctrlKey&&(e.code==='Equal'||e.code==='NumpadAdd'||e.key==='='||e.key==='+')){e.preventDefault();setZoom(edit.zoom*1.5)}
+ else if(e.ctrlKey&&(e.code==='Minus'||e.code==='NumpadSubtract'||e.key==='-')){e.preventDefault();setZoom(edit.zoom/1.5)}
+ else if(e.ctrlKey&&(e.code==='Digit0'||e.code==='Numpad0'||e.key==='0')){e.preventDefault();setZoom(1)}
+ else if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.code==='KeyZ'&&!edit.selection&&edit.undo.length&&!edit.loading&&!exporting){e.preventDefault();$('undoEdit').click()}
+ else if(e.key===' '&&tag!=='BUTTON'&&tag!=='VIDEO'){
    e.preventDefault()
    if(movie.paused)movie.play().catch(()=>{})
    else movie.pause()
@@ -1641,7 +1705,7 @@ for(const [id,key] of [['menuStart','start'],['menuEnd','end']]){
 }
 $('saveEdits').onclick=()=>{
  $('editStatus').textContent=t('savingEdits')
- send('save_edit',{name:playing.name,edit:{muted,start:edit.start,end:edit.end,cuts:edit.cuts,audio_cuts:edit.audioCuts}})
+ send('save_edit',{name:playing.name,dir:playing.dir||'',edit:{muted,start:edit.start,end:edit.end,cuts:edit.cuts,audio_cuts:edit.audioCuts}})
 }
 function skipRemoved(){
  if(!playing||movie.paused||!$('editPreview').checked||!hasCuts()||movie.seeking)return
@@ -1692,7 +1756,17 @@ movie.addEventListener('seeked',()=>syncAudio(true))
 movie.addEventListener('waiting',()=>syncAudio(false))
 movie.addEventListener('playing',()=>syncAudio(true))
 movie.addEventListener('ratechange',()=>syncAudio(false))
-movie.addEventListener('volumechange',()=>applyAudioLevels())
+movie.addEventListener('volumechange',()=>{
+ if(programmaticMute){programmaticMute=false;return}
+ if(directAudio){
+   const first=tracks[0]
+   const useCuts=$('editPreview').checked
+   const trackMuted=!first||muted.includes(first.index)||(useCuts&&isTrackCutAt(first.index,movie.currentTime))
+   if(!trackMuted)userMuted=movie.muted
+   else if(!movie.muted)userMuted=false
+ }
+ applyAudioLevels()
+})
 movie.addEventListener('timeupdate',()=>{if(pendingSeek===null)paintPosition();skipRemoved();syncAudio(false);followPlayhead()})
 $('editPreview').onchange=()=>applyAudioLevels()
 $('undoEdit').onclick=()=>{

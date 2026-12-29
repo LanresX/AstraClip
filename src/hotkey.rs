@@ -115,7 +115,7 @@ impl Hotkey {
                 return None;
             }
             let event = input_buffer.data.keyboard;
-            self.match_raw(event, |combo| matches_modifiers(combo))
+            self.match_raw(event, matches_modifiers)
         }
     }
 

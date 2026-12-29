@@ -48,14 +48,30 @@ fn ffmpeg(en: bool, background: bool) -> Result<Command, String> {
 
 #[derive(Clone)]
 struct Info {
-    tracks: Vec<String>,
+    tracks: Vec<Option<String>>,
+    codecs: Vec<String>,
     seconds: f64,
     poster: String,
 }
 
-fn parse_info(text: &str, en: bool) -> Info {
+impl Info {
+    fn localized_tracks(&self, en: bool) -> Vec<String> {
+        let prefix = tr(en, "Дорожка", "Track");
+        self.tracks
+            .iter()
+            .enumerate()
+            .map(|(i, title)| title.clone().unwrap_or_else(|| format!("{prefix} {}", i + 1)))
+            .collect()
+    }
+    fn audio_is_aac(&self) -> Vec<bool> {
+        self.codecs.iter().map(|c| c == "aac").collect()
+    }
+}
+
+fn parse_info(text: &str) -> Info {
     let mut info = Info {
         tracks: vec![],
+        codecs: vec![],
         seconds: 0.,
         poster: String::new(),
     };
@@ -71,15 +87,22 @@ fn parse_info(text: &str, en: bool) -> Info {
         if line.starts_with("Stream #0:") {
             audio = line.contains("Audio:");
             if audio {
-                let prefix = tr(en, "Дорожка", "Track");
-                info.tracks.push(format!("{prefix} {}", info.tracks.len() + 1));
+                let codec = line
+                    .split_once("Audio:")
+                    .and_then(|(_, rest)| rest.trim().split([' ', ',']).next())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                info.tracks.push(None);
+                info.codecs.push(codec);
             }
+        } else if line.starts_with("Chapter #") || line.starts_with("Program ") || line.starts_with("Input #") {
+            audio = false;
         } else if audio
             && let Some((key, name)) = line.split_once(':')
             && key.trim().eq_ignore_ascii_case("title")
             && !name.trim().is_empty()
         {
-            *info.tracks.last_mut().unwrap() = name.trim().to_owned();
+            *info.tracks.last_mut().unwrap() = Some(name.trim().to_owned());
         }
     }
     info
@@ -97,19 +120,25 @@ fn inspect(input: &Path, cache: &Path, id: u64, en: bool) -> Result<Info, String
     if !output.status.success() {
         return Err(tr(en, "Не удалось прочитать клип", "Could not read clip").into());
     }
-    let mut info = parse_info(&String::from_utf8_lossy(&output.stderr), en);
+    let mut info = parse_info(&String::from_utf8_lossy(&output.stderr));
     info.poster = filename;
     Ok(info)
 }
 
-/// Split video and each non-empty audio track via pure stream copy in one pass (no re-encoding).
+struct SplitResult {
+    video: String,
+    tracks: Vec<(usize, String, String)>,
+    files: Vec<PathBuf>,
+}
+
+/// Split video and each non-empty audio track in one pass (stream-copying AAC, transcoding non-AAC).
 fn split_preview(
     input: &Path,
     cache: &Path,
     serial: u64,
-    tracks: &[(usize, String)],
+    tracks: &[(usize, String, bool)],
     en: bool,
-) -> Result<(String, Vec<(usize, String, String)>, Vec<PathBuf>), String> {
+) -> Result<SplitResult, String> {
     let mut cmd = ffmpeg(en, false)?;
     cmd.arg("-i").arg(input);
     let mut files = Vec::new();
@@ -120,20 +149,16 @@ fn split_preview(
     files.push(video_path);
 
     let mut track_files = Vec::with_capacity(tracks.len());
-    for (index, name) in tracks {
+    for (index, name, is_aac) in tracks {
         let audio_name = format!("track{serial}_{index}.m4a");
         let audio_path = cache.join(&audio_name);
-        cmd.args([
-            "-map",
-            &format!("0:a:{index}"),
-            "-c:a",
-            "copy",
-            "-vn",
-            "-map_metadata",
-            "-1",
-            "-y",
-        ])
-        .arg(&audio_path);
+        cmd.args(["-map", &format!("0:a:{index}")]);
+        if *is_aac {
+            cmd.args(["-c:a", "copy"]);
+        } else {
+            cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+        }
+        cmd.args(["-vn", "-map_metadata", "-1", "-y"]).arg(&audio_path);
         files.push(audio_path);
         track_files.push((*index, name.clone(), audio_name));
     }
@@ -150,7 +175,11 @@ fn split_preview(
         )
         .into());
     }
-    Ok((video_name, track_files, files))
+    Ok(SplitResult {
+        video: video_name,
+        tracks: track_files,
+        files,
+    })
 }
 
 fn mute_volume_filter(cuts: &[Segment]) -> Option<String> {
@@ -218,6 +247,7 @@ fn render(
     input: &Path,
     output: &Path,
     selected: &[usize],
+    audio_aac: &[bool],
     audio_cuts: &BTreeMap<usize, Vec<Segment>>,
     en: bool,
 ) -> Result<(), String> {
@@ -231,7 +261,12 @@ fn render(
             cmd.arg("-an");
         }
         [i] if !has_cuts => {
-            cmd.args(["-map", &format!("0:a:{i}"), "-c:a", "copy"]);
+            cmd.args(["-map", &format!("0:a:{i}")]);
+            if audio_aac.get(*i).copied().unwrap_or(false) {
+                cmd.args(["-c:a", "copy"]);
+            } else {
+                cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+            }
         }
         [i] => {
             let vol = mute_volume_filter(&audio_cuts[i]).unwrap();
@@ -437,12 +472,13 @@ fn cut(
     Ok(())
 }
 
-// Reserve a fresh export name directly in the clips folder so export skips an extra full copy.
-fn reserve_export(source: &Path, en: bool) -> Result<(PathBuf, String), String> {
+// Reserve a fresh export name directly in the export folder so export skips an extra full copy.
+fn reserve_export(source: &Path, export_dir: &Path, en: bool) -> Result<(PathBuf, String), String> {
+    fs::create_dir_all(export_dir).map_err(|e| e.to_string())?;
     let stem = source.file_stem().unwrap().to_string_lossy();
     for i in 1..10000 {
         let name = format!("{stem}_mix_{i}.mp4");
-        let dest = source.with_file_name(&name);
+        let dest = export_dir.join(&name);
         match fs::File::create_new(&dest) {
             Ok(_) => return Ok((dest, name)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -457,6 +493,7 @@ struct Preview {
     id: u64,
     files: Vec<PathBuf>,
     tracks: Vec<usize>,
+    audio_aac: Vec<bool>,
     duration: f64,
 }
 
@@ -505,7 +542,8 @@ impl Worker {
             .as_str()
             .map(PathBuf::from)
             .unwrap_or_else(|| self.clips.clone());
-        let input = clips_dir.join(name);
+        let rel = request["rel"].as_str().unwrap_or(name);
+        let input = clips_dir.join(rel);
         let id = request["id"].as_u64().unwrap_or_default();
         if action == "export" {
             let preview = self
@@ -523,27 +561,40 @@ impl Worker {
                 .copied()
                 .filter(|index| !muted.contains(index))
                 .collect();
-            let audio_cuts = validate_audio_cuts(&request["audioCuts"], preview.duration, &enabled, en)?;
-            let (dest, export_name) = reserve_export(&input, en)?;
-            let outcome = if request["segments"].is_null() {
-                render(&input, &dest, &enabled, &audio_cuts, en)
+            let duration = if preview.duration > 0.0 {
+                preview.duration
+            } else {
+                request["duration"]
+                    .as_f64()
+                    .filter(|d| d.is_finite() && *d > 0.0 && *d <= 86_400.0)
+                    .unwrap_or(0.0)
+            };
+            let audio_cuts = validate_audio_cuts(&request["audioCuts"], duration, &enabled, en)?;
+            let segments = if request["segments"].is_null() {
+                None
             } else {
                 let segments: Vec<Segment> = serde_json::from_value(request["segments"].clone())
                     .map_err(|_| tr(en, "Некорректные границы фрагментов", "Invalid segment bounds"))?;
-                if let Err(e) = validate_segments(&segments, preview.duration, en) {
-                    let _ = fs::remove_file(&dest);
-                    return Err(e);
-                }
-                cut(&input, &dest, &segments, &enabled, &audio_cuts, en)
+                validate_segments(&segments, duration, en)?;
+                Some(segments)
+            };
+            let export_dir = request["exportDir"]
+                .as_str()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| clips_dir.join("Exported"));
+            let (dest, export_name) = reserve_export(&input, &export_dir, en)?;
+            let outcome = match segments {
+                None => render(&input, &dest, &enabled, &preview.audio_aac, &audio_cuts, en),
+                Some(segments) => cut(&input, &dest, &segments, &enabled, &audio_cuts, en),
             };
             if let Err(e) = outcome {
                 let _ = fs::remove_file(&dest);
                 return Err(e);
             }
-            return Ok(json!({ "file": export_name }));
+            return Ok(json!({ "file": export_name, "dir": "Exported" }));
         }
         let meta = fs::metadata(&input).map_err(|e| e.to_string())?;
-        let key = format!("{}/{}/{}/{:?}", clips_dir.display(), name, meta.len(), meta.modified().ok());
+        let key = format!("{}/{}/{}/{:?}", clips_dir.display(), rel, meta.len(), meta.modified().ok());
         self.serial += 1;
         if !self.info.contains_key(&key) {
             self.info.insert(key.clone(), inspect(&input, &self.cache, self.serial, en)?);
@@ -555,7 +606,9 @@ impl Worker {
         if info.tracks.len() > crate::audio::MIXES {
             return Err(tr(en, "Слишком много аудиодорожек", "Too many audio tracks").into());
         }
-        let resolved = resolve_tracks(&info.tracks, request["trackNames"].as_array().map(Vec::as_slice));
+        let localized = info.localized_tracks(en);
+        let audio_aac = info.audio_is_aac();
+        let resolved = resolve_tracks(&localized, request["trackNames"].as_array().map(Vec::as_slice));
         let track_indices: Vec<usize> = resolved.iter().map(|(i, _)| *i).collect();
         self.clear();
 
@@ -571,6 +624,7 @@ impl Worker {
                 id,
                 files: vec![],
                 tracks: track_indices,
+                audio_aac,
                 duration: info.seconds,
             });
             return Ok(json!({
@@ -580,21 +634,27 @@ impl Worker {
             }));
         }
 
-        let (video_name, track_files, files) = split_preview(&input, &self.cache, self.serial, &resolved, en)?;
-        let tracks: Vec<_> = track_files
+        let split_inputs: Vec<_> = resolved
+            .into_iter()
+            .map(|(index, label)| (index, label, audio_aac.get(index).copied().unwrap_or(false)))
+            .collect();
+        let split = split_preview(&input, &self.cache, self.serial, &split_inputs, en)?;
+        let tracks: Vec<_> = split
+            .tracks
             .into_iter()
             .map(|(index, label, src)| json!({ "index": index, "name": label, "src": src }))
             .collect();
         self.preview = Some(Preview {
             name: name.into(),
             id,
-            files,
+            files: split.files,
             tracks: track_indices,
+            audio_aac,
             duration: info.seconds,
         });
         Ok(json!({
             "direct": false,
-            "src": video_name,
+            "src": split.video,
             "tracks": tracks,
             "seconds": info.seconds,
         }))
@@ -602,12 +662,13 @@ impl Worker {
 }
 
 pub struct Media {
-    tx: Sender<Value>,
+    tx: Option<Sender<Value>>,
     pub rx: Receiver<Value>,
     pub cache: PathBuf,
+    handle: Option<thread::JoinHandle<()>>,
 }
 impl Media {
-    pub fn new(base: &Path, clips: &Path) -> Self {
+    pub fn new(base: &Path, clips: &Path, wake_hwnd: usize) -> Self {
         let cache = base.join("preview");
         let (tx, jobs) = mpsc::channel::<Value>();
         let (done, rx) = mpsc::channel();
@@ -618,7 +679,7 @@ impl Media {
             info: HashMap::new(),
             serial: 0,
         };
-        thread::spawn(move || {
+        let handle = thread::spawn(move || {
             for request in jobs {
                 let mut result = worker.process(&request).unwrap_or_else(|e| json!({ "error": e }));
                 if result.is_null() {
@@ -630,10 +691,22 @@ impl Media {
                 if done.send(result).is_err() {
                     break;
                 }
+                crate::window::wake_raw(wake_hwnd);
             }
             worker.clear();
         });
-        Self { tx, rx, cache }
+        Self {
+            tx: Some(tx),
+            rx,
+            cache,
+            handle: Some(handle),
+        }
+    }
+    pub fn shutdown(&mut self) {
+        self.tx.take();
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
     }
     pub fn prepare(&self) -> io::Result<()> {
         fs::create_dir_all(&self.cache)?;
@@ -660,9 +733,20 @@ impl Media {
     }
     pub fn request(&self, job: Value) -> Result<(), String> {
         let en = job["lang"].as_str() == Some("en");
+        let err = || {
+            tr(en, "Не удалось запустить обработку клипа", "Could not start clip processing")
+                .to_owned()
+        };
         self.tx
+            .as_ref()
+            .ok_or_else(err)?
             .send(job)
-            .map_err(|_| tr(en, "Не удалось запустить обработку клипа", "Could not start clip processing").into())
+            .map_err(|_| err())
+    }
+}
+impl Drop for Media {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 
@@ -685,13 +769,14 @@ mod tests {
     #[test]
     fn identifies_ordered_tracks() {
         let info = parse_info(
-            "Duration: 00:01:03.50, start: 0\nStream #0:0: Video: h264\nStream #0:1: Audio: aac\n title : Игра.exe\nStream #0:2: Audio: aac\n title : Микрофон\nStream mapping:\nStream #0:1: Audio: fake",
-            false,
+            "Duration: 00:01:03.50, start: 0\nStream #0:0: Video: h264\nStream #0:1: Audio: aac (LC)\n title : Игра.exe\nStream #0:2: Audio: opus\n title : Микрофон\nChapter #0:0: start 0\n title : Intro\nStream mapping:\nStream #0:1: Audio: fake",
         );
         assert_eq!(info.seconds, 63.5);
-        assert_eq!(info.tracks, ["Игра.exe", "Микрофон"]);
-        let untitled = parse_info("Duration: 00:00:05.00\nStream #0:1: Audio: aac", true);
-        assert_eq!(untitled.tracks, ["Track 1"]);
+        assert_eq!(info.localized_tracks(false), ["Игра.exe", "Микрофон"]);
+        assert_eq!(info.audio_is_aac(), [true, false]);
+        let untitled = parse_info("Duration: 00:00:05.00\nStream #0:1: Audio: aac");
+        assert_eq!(untitled.localized_tracks(true), ["Track 1"]);
+        assert_eq!(untitled.localized_tracks(false), ["Дорожка 1"]);
     }
     #[test]
     fn track_names_override_reveals_mid_recording_apps() {

@@ -146,6 +146,15 @@ fn next_recording_path(dir: &Path) -> (PathBuf, String) {
     }
     (dir.join(format!("{stem}_extra.mkv")), format!("{stem}_extra.mkv"))
 }
+fn primary_gpu_vendor() -> Option<u32> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        let adapter = factory.EnumAdapters1(0).ok()?;
+        let desc = adapter.GetDesc1().ok()?;
+        Some(desc.VendorId)
+    }
+}
 fn cs(s: &str) -> CString {
     CString::new(s).unwrap()
 }
@@ -219,7 +228,10 @@ impl Obs {
             let track = first_track + index;
             unsafe {
                 if rename_encoders {
-                    (self.obs_encoder_set_name)((self.obs_output_get_audio_encoder)(output, track), cs(&name).as_ptr());
+                    let enc = (self.obs_output_get_audio_encoder)(output, track);
+                    if !enc.is_null() {
+                        (self.obs_encoder_set_name)(enc, cs(&name).as_ptr());
+                    }
                 }
                 (self.obs_source_set_audio_mixers)(source, 1 << track);
                 (self.obs_set_output_source)(2 + index as u32, source);
@@ -356,12 +368,21 @@ impl Obs {
                 encoders.push(CStr::from_ptr(id).to_string_lossy().into_owned());
             }
             println!("encoders {encoders:?}");
-            let opts = [
-                ("amf", "h264_texture_amf", "AMD AMF"),
+            let mut opts = [
                 ("nvenc", "obs_nvenc_h264_tex", "NVIDIA NVENC"),
+                ("amf", "h264_texture_amf", "AMD AMF"),
                 ("qsv", "obs_qsv11_v2", "Intel QSV"),
                 ("cpu", "obs_x264", "x264 · CPU"),
             ];
+            if let Some(pref) = match primary_gpu_vendor() {
+                Some(0x10DE) => Some("nvenc"),
+                Some(0x1002) => Some("amf"),
+                Some(0x8086) => Some("qsv"),
+                _ => None,
+            } && let Some(pos) = opts.iter().position(|(k, _, _)| *k == pref)
+            {
+                opts[..=pos].rotate_right(1);
+            }
             let (_,codec,title)=opts.into_iter().find(|(k,id,_)|(c.encoder==*k||(c.encoder=="auto"&&*k!="cpu"))&&encoders.iter().any(|s|s==id)).ok_or_else(|| tr(en, "Кодировщик H.264 недоступен. Проверьте драйвер или выберите x264 в настройках.", "H.264 encoder is unavailable. Check your driver or choose x264 in Settings."))?;
             let scene = check(
                 (self.obs_scene_create_private)(c"Desktop".as_ptr()),
@@ -369,19 +390,32 @@ impl Obs {
             )?;
             let mut sources = vec![];
             for d in screens {
-                let src = if demo {
+                let src = match if demo {
                     self.source(
                         "color_source",
                         "Test",
                         json!({"width":1280,"height":720,"color":4286633783u32}),
-                    )?
+                    )
                 } else {
-                    self.source("monitor_capture",&d.name,json!({"monitor_id":d.name,"capture_cursor":c.cursor,"method":c.method,"force_sdr":true}))?
+                    self.source("monitor_capture",&d.name,json!({"monitor_id":d.name,"capture_cursor":c.cursor,"method":c.method,"force_sdr":true}))
+                } {
+                    Ok(src) => src,
+                    Err(e) => {
+                        (self.obs_scene_release)(scene);
+                        return Err(e);
+                    }
                 };
-                let item = check(
+                let item = match check(
                     (self.obs_scene_add)(scene, src),
                     tr(en, "Не удалось добавить монитор", "Could not add monitor"),
-                )?;
+                ) {
+                    Ok(item) => item,
+                    Err(e) => {
+                        (self.obs_source_release)(src);
+                        (self.obs_scene_release)(scene);
+                        return Err(e);
+                    }
+                };
                 (self.obs_sceneitem_set_pos)(item, &[d.x as f32, d.y as f32]);
                 sources.push(src);
                 (self.obs_source_release)(src);
@@ -441,7 +475,10 @@ impl Obs {
             let ve =
                 (self.obs_video_encoder_create)(cs(codec).as_ptr(), c"H264".as_ptr(), vs, nil());
             (self.obs_data_release)(vs);
-            check(ve, tr(en, "Ошибка создания H.264", "Could not create H.264 encoder"))?;
+            if ve.is_null() {
+                (self.obs_output_release)(out);
+                return Err(tr(en, "Ошибка создания H.264", "Could not create H.264 encoder").into());
+            }
             (self.obs_encoder_set_video)(ve, (self.obs_get_video)());
             (self.obs_output_set_video_encoder)(out, ve);
             let mut aes = Vec::with_capacity(tracks.len());
@@ -541,7 +578,7 @@ impl Obs {
             if r.stopping.is_none() && (self.obs_output_active)(r.out) {
                 (self.obs_output_stop)(r.out);
             }
-            let deadline = Instant::now() + Duration::from_secs(4);
+            let deadline = Instant::now() + Duration::from_secs(5);
             while !REC_STOPPED.swap(false, Ordering::AcqRel)
                 && (self.obs_output_active)(r.out)
                 && Instant::now() < deadline
@@ -602,10 +639,10 @@ impl Obs {
                 }
                 if names_dirty && !mux_pending && rec.is_none() {
                     for (track, name) in track_names.iter().enumerate() {
-                        (self.obs_encoder_set_name)(
-                            (self.obs_output_get_audio_encoder)(out, track),
-                            cs(name).as_ptr(),
-                        );
+                        let enc = (self.obs_output_get_audio_encoder)(out, track);
+                        if !enc.is_null() {
+                            (self.obs_encoder_set_name)(enc, cs(name).as_ptr());
+                        }
                     }
                     names_dirty = false;
                 }
@@ -680,6 +717,8 @@ impl Obs {
                 }
                 if saving.is_some_and(|s| s.elapsed().as_secs() > 30) {
                     saving = None;
+                    mux_pending = false;
+                    save_tracks.clear();
                     event("timeout")
                 }
                 if REC_STOPPED.swap(false, Ordering::AcqRel)
@@ -698,11 +737,15 @@ impl Obs {
                 match rx.recv_timeout(Duration::from_millis(200)) {
                     Ok(cmd) if cmd == "save" && ready && saving.is_none() => {
                         let mut data = CallData::default();
-                        if (self.proc_handler_call)(
+                        let ok = (self.proc_handler_call)(
                             (self.obs_output_get_proc_handler)(out),
                             c"save".as_ptr(),
                             &mut data,
-                        ) {
+                        );
+                        if !data.stack.is_null() {
+                            (self.bfree)(data.stack);
+                        }
+                        if ok {
                             saving = Some(Instant::now());
                             save_tracks = track_names.clone();
                             mux_pending = true;
