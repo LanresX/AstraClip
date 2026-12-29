@@ -36,6 +36,8 @@ pub struct Config {
     pub cursor: bool,
     #[serde(default = "default_save_sound")]
     pub save_sound: bool,
+    #[serde(default)]
+    pub clips_dir: String,
 }
 fn default_save_sound() -> bool {
     true
@@ -69,6 +71,7 @@ impl Default for Config {
             mic: false,
             cursor: true,
             save_sound: default_save_sound(),
+            clips_dir: String::new(),
         }
     }
 }
@@ -91,6 +94,25 @@ impl Config {
             && (self.container != "mkv" || !self.selected_only
                 || self.audio_apps.len() + usize::from(self.mic) <= crate::audio::MIXES)
             && crate::audio::valid_selection(self)
+            && valid_clips_dir(&self.clips_dir)
+    }
+}
+pub fn valid_clips_dir(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if trimmed.len() > 240 || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    std::path::Path::new(trimmed).is_absolute()
+}
+pub fn resolve_clips_dir(raw: &str, default_dir: PathBuf) -> PathBuf {
+    let trimmed = raw.trim();
+    if !trimmed.is_empty() && valid_clips_dir(trimmed) {
+        PathBuf::from(trimmed)
+    } else {
+        default_dir
     }
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -200,7 +222,19 @@ mod tests {
         c.rec_key_combo = c.key_combo;
         assert!(!c.valid());
         c.rec_key_combo = true;
-        assert!(c.valid())
+        assert!(c.valid());
+        c.clips_dir = "relative/path".into();
+        assert!(!c.valid());
+        c.clips_dir = r"F:\Астраклип".into();
+        assert!(c.valid());
+        assert_eq!(
+            resolve_clips_dir(&c.clips_dir, PathBuf::from(r"C:\Default")),
+            PathBuf::from(r"F:\Астраклип")
+        );
+        assert_eq!(
+            resolve_clips_dir("", PathBuf::from(r"C:\Default")),
+            PathBuf::from(r"C:\Default")
+        )
     }
     #[test]
     fn composite() {

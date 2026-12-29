@@ -111,9 +111,9 @@ pub fn run() -> Result<()> {
             KF_FLAG_DEFAULT,
             None,
         )?);
-        let clips = PathBuf::from(folder.to_string()).join("AstraClip");
+        let default_clips = PathBuf::from(folder.to_string()).join("AstraClip");
         fs::create_dir_all(&base)?;
-        fs::create_dir_all(&clips)?;
+        let _ = crate::app::load_clips_dir(&base, default_clips.clone());
         let instance = HINSTANCE(GetModuleHandleW(None)?.0);
         let wc = WNDCLASSW {
             hInstance: instance,
@@ -144,7 +144,7 @@ pub fn run() -> Result<()> {
             None,
         )?;
         DwmSetWindowAttribute(hwnd, 20, &1, 4);
-        let mut app = App::new(hwnd, base.clone(), clips);
+        let mut app = App::new(hwnd, base.clone(), default_clips);
         let feedback = crate::feedback::SaveFeedback::new(instance);
         app.media.prepare()?;
         let ctl = controller(hwnd, HSTRING::from(base.join("webview").as_os_str()))?;
@@ -234,6 +234,15 @@ pub fn run() -> Result<()> {
             }
             for v in rx.try_iter() {
                 app.handle(v);
+            }
+            if app.take_clips_changed() {
+                let _ = web.cast::<ICoreWebView2_3>().and_then(|w3| {
+                    w3.SetVirtualHostNameToFolderMapping(
+                        w!("clips.astra.invalid"),
+                        &HSTRING::from(app.clips.as_os_str()),
+                        COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
+                    )
+                });
             }
             while let Some(reply)=app.media_reply() {
                 let _ = web.PostWebMessageAsJson(&HSTRING::from(reply.to_string()));

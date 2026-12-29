@@ -73,6 +73,7 @@
         <div class="sectionIntro"><h2 id="replayTitle" data-t="replay">Откат</h2></div>
         <div class="fields">
           <label><span data-t="clipFormat">Формат клипа</span><select id="container"><option value="mkv" data-t="formatMkv">MKV с отдельными дорожками</option><option value="mp4" data-t="formatMp4">MP4 с общим звуком</option></select></label>
+          <label class="folderField"><span data-t="storageFolder">Папка хранения</span><span class="folderControl"><input id="clips_dir" type="text" data-tp="defaultFolderPlaceholder" data-ta="storageFolder" placeholder="Видео\AstraClip" aria-label="Папка хранения"><button type="button" class="plain" id="browseFolder" data-t="browseBtn">Выбрать…</button><button type="button" class="iconButton" id="resetFolder" data-tt="defaultFolderTitle" data-ta="defaultFolderTitle" title="Вернуть папку по умолчанию" aria-label="Вернуть папку по умолчанию"><i data-i="refresh"></i></button></span></label>
           <label><span data-t="bufferLength">Длина буфера, с</span><input id="seconds" type="number" min="5" max="300" required></label>
           <div class="quick" data-ta="quickDurAria" aria-label="Готовые варианты длительности"></div>
           <label><span data-t="saveKey">Клавиша сохранения</span><select id="key"></select></label>
@@ -127,17 +128,38 @@
       <section id="editor" data-ta="editorAria" aria-label="Монтаж клипа">
         <div class="editHeader">
           <h3 data-t="editing">Монтаж</h3><span id="editDuration"></span>
+          <div class="zoomControls" role="group" data-ta="zoomAria" aria-label="Масштаб шкалы">
+            <button type="button" class="plain zoomBtn" id="zoomOut" data-tt="zoomOut" data-ta="zoomOut" title="Уменьшить масштаб (Ctrl + −)" aria-label="Уменьшить масштаб">−</button>
+            <output id="zoomLevel">1×</output>
+            <button type="button" class="plain zoomBtn" id="zoomIn" data-tt="zoomIn" data-ta="zoomIn" title="Увеличить масштаб (Ctrl + +)" aria-label="Увеличить масштаб">+</button>
+            <button type="button" class="plain zoomFitBtn" id="zoomFit" data-t="zoomFit" data-tt="zoomFitTitle" title="Показать всё видео (Ctrl + 0)">Всё</button>
+          </div>
           <label class="editPreview"><span data-t="previewCuts">Учитывать вырезы</span><input id="editPreview" type="checkbox" checked></label>
         </div>
-        <div id="timeline" data-tt="timelineTitle" title="Перетащите края для обрезки или нажмите правой кнопкой мыши, чтобы вырезать фрагмент">
-          <div id="timelineTrack">
-            <div id="editSegments"></div>
-            <div id="cutSelection" hidden></div>
-            <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" data-ta="scrubAria" aria-label="Позиция в клипе">
-            <button class="trimHandle" type="button" id="startHandle" role="slider" data-ta="startHandle" aria-label="Начало клипа"></button>
-            <button class="trimHandle" type="button" id="endHandle" role="slider" data-ta="endHandle" aria-label="Конец клипа"></button>
-            <button class="trimHandle cutHandle" type="button" id="cutStartHandle" role="slider" data-ta="cutStartHandle" aria-label="Начало выреза" hidden></button>
-            <button class="trimHandle cutHandle" type="button" id="cutEndHandle" role="slider" data-ta="cutEndHandle" aria-label="Конец выреза" hidden></button>
+        <div class="timelineShell" id="timelineShell">
+          <div class="laneLabelsCol">
+            <div class="rulerLabel"></div>
+            <div id="audioLabels"></div>
+            <button type="button" class="laneLabel videoLabel active" id="videoLaneLabel" data-t="video">Видео</button>
+          </div>
+          <div class="timelineViewport" id="timelineViewport">
+            <div class="timelineCanvas" id="timelineCanvas">
+              <div class="timelineInner" id="timelineInner">
+                <div class="timeRuler" id="timeRuler" data-tt="rulerTitle" title="Тяните для перемотки, Ctrl + колесо для масштаба"></div>
+                <div id="audioLanes"></div>
+                <div id="timeline" data-tt="timelineTitle" title="Перетащите края для обрезки, правый клик — вырезать фрагмент, Ctrl + колесо — масштаб">
+                  <div id="timelineTrack" class="laneTrack">
+                    <div id="editSegments"></div>
+                    <button class="trimHandle trimEdgeStart" type="button" id="startHandle" role="slider" data-ta="startHandle" aria-label="Начало клипа"></button>
+                    <button class="trimHandle trimEdgeEnd" type="button" id="endHandle" role="slider" data-ta="endHandle" aria-label="Конец клипа"></button>
+                  </div>
+                </div>
+                <div id="cutSelection" hidden><span id="cutBadge"></span></div>
+                <button class="trimHandle cutHandle cutEdgeStart" type="button" id="cutStartHandle" role="slider" data-ta="cutStartHandle" aria-label="Начало выреза" hidden></button>
+                <button class="trimHandle cutHandle cutEdgeEnd" type="button" id="cutEndHandle" role="slider" data-ta="cutEndHandle" aria-label="Конец выреза" hidden></button>
+                <div id="playhead" role="slider" tabindex="0" data-ta="scrubAria" aria-label="Позиция в клипе"><span class="playheadCap"></span></div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="editMarks"><output id="editPosition">0:00.00</output><span id="editEnd"></span></div>
@@ -165,8 +187,12 @@
   </footer>
   <div id="editMenu" data-ta="timelineMenuAria" aria-label="Действия на шкале" hidden>
     <button id="menuCut" data-t="cutHere">Вырезать здесь…</button>
+    <button id="menuKeep" data-t="keepOnlyHere" hidden>Оставить только здесь…</button>
+    <button id="menuAddKeep" data-t="keepMoreHere" hidden>Оставить ещё здесь…</button>
     <button id="menuStart" data-t="trimBefore">Обрезать до этой точки</button>
     <button id="menuEnd" data-t="trimAfter">Обрезать после этой точки</button>
+    <button id="menuRestore" data-t="restoreSection" hidden>Вернуть этот участок</button>
+    <button id="menuResetTrack" data-t="resetTrack" hidden>Сбросить дорожку</button>
   </div>
 </dialog>
 <div id="toast" hidden role="status"></div>

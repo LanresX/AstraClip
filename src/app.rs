@@ -52,6 +52,8 @@ struct ClipEdit {
     start: f64,
     end: f64,
     cuts: Vec<[f64; 2]>,
+    #[serde(default)]
+    audio_cuts: BTreeMap<usize, Vec<[f64; 2]>>,
 }
 struct Session {
     child: Child,
@@ -72,7 +74,10 @@ struct Session {
 pub struct App {
     hwnd: HWND,
     base: PathBuf,
+    default_clips: PathBuf,
     pub clips: PathBuf,
+    clips_changed: bool,
+    picked_folder: Option<String>,
     prefs: Prefs,
     session: Option<Session>,
     pub dirty: bool,
@@ -85,8 +90,22 @@ pub struct App {
     retry: Option<Instant>,
     feedback: VecDeque<(FeedbackKind, bool, HWND)>,
 }
+pub fn load_clips_dir(base: &std::path::Path, default_dir: PathBuf) -> PathBuf {
+    let dir = fs::read(base.join("settings.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v.pointer("/config/clips_dir").and_then(Value::as_str).map(str::to_owned))
+        .map(|raw| resolve_clips_dir(&raw, default_dir.clone()))
+        .unwrap_or_else(|| default_dir.clone());
+    if fs::create_dir_all(&dir).is_ok() {
+        dir
+    } else {
+        let _ = fs::create_dir_all(&default_dir);
+        default_dir
+    }
+}
 impl App {
-    pub fn new(hwnd: HWND, base: PathBuf, clips: PathBuf) -> Self {
+    pub fn new(hwnd: HWND, base: PathBuf, default_clips: PathBuf) -> Self {
         let prefs = fs::read(base.join("settings.json"))
             .ok()
             .and_then(|b| {
@@ -104,14 +123,18 @@ impl App {
             })
             .filter(|p| p.config.valid())
             .unwrap_or_default();
+        let clips = resolve_clips_dir(&prefs.config.clips_dir, default_clips.clone());
         let mut a = Self {
-            media:crate::media::Media::new(&base,&clips),
-            exporting:false,
-            retry:None,
+            media: crate::media::Media::new(&base, &clips),
+            exporting: false,
+            retry: None,
             feedback: VecDeque::new(),
             hwnd,
             base,
+            default_clips,
             clips,
+            clips_changed: false,
+            picked_folder: None,
             prefs,
             session: None,
             dirty: false,
@@ -122,6 +145,9 @@ impl App {
         };
         a.scan();
         a
+    }
+    pub fn take_clips_changed(&mut self) -> bool {
+        std::mem::take(&mut self.clips_changed)
     }
     fn is_en(&self) -> bool {
         self.prefs.lang == "en"
@@ -163,6 +189,7 @@ impl App {
         self.dirty = false;
         let s = self.session.as_ref();
         json!({"lang":self.prefs.lang,"config":self.prefs.config,"monitors":displays(),"files":self.files,"folder":self.clips,
+ "defaultFolder":self.default_clips,"pickedFolder":self.picked_folder.take(),
  "applications":self.applications,"maxApps":crate::audio::MAX_APPS,
  "connected":s.map(|s|s.connected.as_slice()).unwrap_or_default(),
  "hotkey":s.and_then(|s| s.hotkey.as_ref().map(|h| h.status(hotkey::SAVE_ID))),
@@ -382,6 +409,7 @@ impl App {
                 v["trackNames"]=json!(meta.names);
             }
             v["lang"]=json!(self.prefs.lang);
+            v["clips"]=json!(self.clips);
             if let Err(e)=self.media.request(v){self.problem=e;self.exporting=false;self.dirty=true;}
             return;
         }
@@ -488,6 +516,11 @@ impl App {
                     self.note = tr(en, "Захват остановлен", "Capture is stopped").into();
                 }
             }
+            "pick_folder" => {
+                if let Some(path) = pick_folder(self.hwnd, &self.clips, en) {
+                    self.picked_folder = Some(path);
+                }
+            }
             "save_edit" => {
                 let file = self.files.iter().find(|f| f["name"]==name).ok_or_else(|| tr(en, "Клип не найден", "Clip not found"))?;
                 let mut data = v["edit"].clone();
@@ -496,10 +529,12 @@ impl App {
                 data["time"] = file["time"].clone();
                 let edit: ClipEdit = serde_json::from_value(data).map_err(|_| tr(en, "Некорректные правки", "Invalid edits"))?;
                 let ranges_ok = |ranges: &[[f64; 2]]| {
-                    ranges.len() <= 31
+                    ranges.len() <= 32
                         && ranges.iter().all(|[lo,hi]| lo.is_finite() && hi.is_finite() && *lo>=0.0 && lo<hi)
                 };
                 if !ranges_ok(&[[edit.start,edit.end]]) || !ranges_ok(&edit.cuts)
+                    || edit.audio_cuts.len() > crate::audio::MIXES
+                    || edit.audio_cuts.iter().any(|(&idx, cuts)| idx >= crate::audio::MIXES || !ranges_ok(cuts))
                     || edit.muted.len() > crate::audio::MIXES
                     || edit.muted.iter().any(|&i| i>=crate::audio::MIXES) {
                     return Err(tr(en, "Некорректные правки", "Invalid edits").into());
@@ -521,10 +556,19 @@ impl App {
                 if self.session.as_ref().is_some_and(|s| s.recording || s.rec_starting || s.rec_stopping) {
                     return Err(tr(en, "Остановите запись перед изменением настроек", "Stop recording before changing settings").into());
                 }
-                let c: Config =
+                let mut c: Config =
                     serde_json::from_value(v["config"].clone()).map_err(|e| e.to_string())?;
+                c.clips_dir = c.clips_dir.trim().to_owned();
                 if !c.valid() {
                     return Err(tr(en, "Проверьте параметры записи", "Check recording settings").into());
+                }
+                let next_clips = resolve_clips_dir(&c.clips_dir, self.default_clips.clone());
+                if next_clips != self.clips {
+                    fs::create_dir_all(&next_clips).map_err(|e| if en {
+                        format!("Could not create clips folder: {e}")
+                    } else {
+                        format!("Не удалось создать папку клипов: {e}")
+                    })?;
                 }
                 let mut capture_config = c.clone();
                 capture_config.save_sound = self.prefs.config.save_sound;
@@ -536,6 +580,11 @@ impl App {
                 if let Err(e) = self.persist() {
                     self.prefs.config = prev;
                     return Err(e.to_string());
+                }
+                if next_clips != self.clips {
+                    self.clips = next_clips;
+                    self.clips_changed = true;
+                    self.scan();
                 }
                 self.problem.clear();
                 if restart || self.session.is_none() {
@@ -593,6 +642,36 @@ fn parse_saved_event(payload: &str) -> (Option<String>, Option<Vec<String>>) {
         arr.iter().filter_map(Value::as_str).map(str::to_owned).collect()
     });
     (name, tracks)
+}
+
+fn pick_folder(hwnd: HWND, initial: &std::path::Path, en: bool) -> Option<String> {
+    use windows::{
+        Win32::{System::Com::*, UI::Shell::*},
+        core::HSTRING,
+    };
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
+        let opts = dialog.GetOptions().ok()?;
+        dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let title = HSTRING::from(tr(en, "Папка для клипов и записей", "Folder for clips and recordings"));
+        let _ = dialog.SetTitle(&title);
+        if initial.is_dir()
+            && let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(
+                &HSTRING::from(initial.as_os_str()),
+                None,
+            )
+        {
+            let _ = dialog.SetFolder(&folder);
+        }
+        if dialog.Show(Some(hwnd)).is_err() {
+            return None;
+        }
+        let item = dialog.GetResult().ok()?;
+        let path = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0.cast()));
+        text
+    }
 }
 
 fn copy_clip(path: &std::path::Path) -> windows::core::Result<()> {

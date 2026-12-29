@@ -67,6 +67,10 @@ ru:{
   clipFormat:'Формат клипа',
   formatMkv:'MKV с отдельными дорожками',
   formatMp4:'MP4 с общим звуком',
+  storageFolder:'Папка хранения',
+  defaultFolderPlaceholder:'Видео\\AstraClip',
+  browseBtn:'Выбрать…',
+  defaultFolderTitle:'Вернуть папку по умолчанию',
   bufferLength:'Длина буфера, с',
   quickDurAria:'Готовые варианты длительности',
   saveKey:'Клавиша сохранения',
@@ -92,7 +96,13 @@ ru:{
   editorAria:'Монтаж клипа',
   editing:'Монтаж',
   previewCuts:'Учитывать вырезы',
-  timelineTitle:'Перетащите края для обрезки или нажмите правой кнопкой мыши, чтобы вырезать фрагмент',
+  timelineTitle:'Перетащите края для обрезки, правый клик — вырезать фрагмент, Ctrl + колесо — масштаб',
+  rulerTitle:'Тяните для перемотки, Ctrl + колесо для масштаба',
+  zoomAria:'Масштаб шкалы',
+  zoomOut:'Уменьшить масштаб (Ctrl + −)',
+  zoomIn:'Увеличить масштаб (Ctrl + +)',
+  zoomFit:'Всё',
+  zoomFitTitle:'Показать всё видео (Ctrl + 0)',
   scrubAria:'Позиция в клипе',
   startHandle:'Начало клипа',
   endHandle:'Конец клипа',
@@ -100,6 +110,8 @@ ru:{
   cutEndHandle:'Конец выреза',
   cutSegment:'Вырезать фрагмент',
   confirmCut:'Подтвердить вырез',
+  confirmKeep:'Оставить только это',
+  confirmAddKeep:'Добавить участок',
   undo:'Отменить',
   reset:'Сбросить',
   tracks:'Дорожки',
@@ -109,8 +121,14 @@ ru:{
   mp4Saved:'MP4 сохранён',
   timelineMenuAria:'Действия на шкале',
   cutHere:'Вырезать здесь…',
+  keepOnlyHere:'Оставить только здесь…',
+  keepMoreHere:'Оставить ещё здесь…',
   trimBefore:'Обрезать до этой точки',
   trimAfter:'Обрезать после этой точки',
+  cutBefore:'Вырезать до этой точки',
+  cutAfter:'Вырезать после этой точки',
+  restoreSection:'Вернуть этот участок',
+  resetTrack:'Сбросить дорожку',
   today:'Сегодня',
   yesterday:'Вчера',
   secUnit:'{n} сек',
@@ -156,7 +174,11 @@ ru:{
   durationAfter:'{time} после монтажа',
   minSegmentHint:'Оставьте хотя бы 0,1 с видео',
   cutHint:'Перетащите оранжевые границы и подтвердите вырез.',
+  keepHint:'Перетащите границы: всё вне выделения на этой дорожке будет заглушено.',
+  addKeepHint:'Перетащите границы: этот участок тоже останется на дорожке.',
+  audioLaneHint:'{name}: нажмите правой кнопкой, чтобы вырезать или оставить часть дорожки.',
   cutLimitHint:'Оставьте хотя бы 0,1 с видео. Можно сделать до 31 выреза.',
+  audioCutLimitHint:'На одной дорожке можно сделать до 32 вырезов.',
   savingEdits:'Сохранение…',
   connecting:'Подключение…',
 },
@@ -204,6 +226,10 @@ en:{
   clipFormat:'Clip format',
   formatMkv:'MKV with separate tracks',
   formatMp4:'MP4 with mixed sound',
+  storageFolder:'Storage folder',
+  defaultFolderPlaceholder:'Videos\\AstraClip',
+  browseBtn:'Browse…',
+  defaultFolderTitle:'Use default folder',
   bufferLength:'Buffer length, s',
   quickDurAria:'Duration presets',
   saveKey:'Save hotkey',
@@ -229,7 +255,13 @@ en:{
   editorAria:'Clip editor',
   editing:'Edit',
   previewCuts:'Preview cuts',
-  timelineTitle:'Drag edges to trim, or right-click to cut a section',
+  timelineTitle:'Drag edges to trim, right-click to cut a section, Ctrl + wheel to zoom',
+  rulerTitle:'Drag to scrub, Ctrl + wheel to zoom',
+  zoomAria:'Timeline zoom',
+  zoomOut:'Zoom out (Ctrl + -)',
+  zoomIn:'Zoom in (Ctrl + +)',
+  zoomFit:'Fit',
+  zoomFitTitle:'Fit whole video (Ctrl + 0)',
   scrubAria:'Clip position',
   startHandle:'Clip start',
   endHandle:'Clip end',
@@ -237,6 +269,8 @@ en:{
   cutEndHandle:'Cut end',
   cutSegment:'Cut segment',
   confirmCut:'Confirm cut',
+  confirmKeep:'Keep selection',
+  confirmAddKeep:'Add kept part',
   undo:'Undo',
   reset:'Reset',
   tracks:'Tracks',
@@ -246,8 +280,14 @@ en:{
   mp4Saved:'MP4 saved',
   timelineMenuAria:'Timeline actions',
   cutHere:'Cut here…',
+  keepOnlyHere:'Keep only here…',
+  keepMoreHere:'Also keep here…',
   trimBefore:'Trim to this point',
   trimAfter:'Trim after this point',
+  cutBefore:'Cut before this point',
+  cutAfter:'Cut after this point',
+  restoreSection:'Restore this section',
+  resetTrack:'Reset track',
   today:'Today',
   yesterday:'Yesterday',
   secUnit:'{n} s',
@@ -293,7 +333,11 @@ en:{
   durationAfter:'{time} after edits',
   minSegmentHint:'Keep at least 0.1 s of video',
   cutHint:'Drag the orange handles and confirm the cut.',
+  keepHint:'Drag the handles: everything outside this selection on the track will be muted.',
+  addKeepHint:'Drag the handles: this part will also stay on the track.',
+  audioLaneHint:'{name}: right-click to cut or keep part of this track.',
   cutLimitHint:'Keep at least 0.1 s of video. Up to 31 cuts allowed.',
+  audioCutLimitHint:'Up to 32 cuts allowed per audio track.',
   savingEdits:'Saving…',
   connecting:'Connecting…',
 }
@@ -434,11 +478,13 @@ function update(s){
  updateRecTimer(s)
  syncRecButton()
  $('folder').title=s.folder
+ $('clips_dir').placeholder=s.defaultFolder||t('defaultFolderPlaceholder')
+ if(s.pickedFolder)$('clips_dir').value=s.pickedFolder
  $('hint').textContent=recBusy?t('recStopResetHint'):s.active?t('resetHint'):''
  if(playing)paintLike()
  render(langChanged)
 }
-let posterTarget=null,serial=0,playerId=0,tracks=[],muted=[],exporting=false,position=0,resume=false
+let posterTarget=null,serial=0,playerId=0,tracks=[],muted=[],exporting=false,directAudio=false,audioEls=new Map()
 let queue=[],generation=0,loading=false
 const observer=new IntersectionObserver(entries=>{
  for(const e of entries)if(e.isIntersecting){
@@ -549,7 +595,7 @@ function paintLike(){
 }
 function openPlayer(f){
  playing=f;paintLike()
- tracks=[];muted=f.edit?.muted.slice()||[];position=0;resume=false
+ tracks=[];muted=f.edit?.muted.slice()||[];directAudio=false
  resetEditor()
  $('tracks').replaceChildren()
  $('clipname').textContent=title(f)
@@ -561,31 +607,96 @@ function openPlayer(f){
  $('player').showModal()
  prepareMix()
 }
-function playFile(src){
+function clearAudioEls(){
+ for(const el of audioEls.values()){
+   el.onloadedmetadata=null
+   el.pause();el.removeAttribute('src');el.load()
+ }
+ audioEls.clear()
+}
+function isTrackCutAt(index,sec){
+ const list=edit.audioCuts[index]
+ if(!list?.length)return false
+ return list.some(([a,b])=>sec>=a&&sec<b)
+}
+function applyAudioLevels(){
  const v=$('movie')
+ const useCuts=$('editPreview').checked
+ if(directAudio){
+   const first=tracks[0]
+   v.muted=!first||muted.includes(first.index)||(useCuts&&isTrackCutAt(first.index,v.currentTime))
+   return
+ }
+ for(const [index,el] of audioEls){
+   el.volume=v.volume
+   el.muted=v.muted||muted.includes(index)||(useCuts&&isTrackCutAt(index,v.currentTime))
+ }
+}
+function syncAudio(forceSeek=false){
+ if(directAudio||!audioEls.size)return
+ const v=$('movie')
+ applyAudioLevels()
+ const active=!v.paused&&!v.seeking&&!v.ended&&!document.hidden
+ for(const el of audioEls.values()){
+   el.playbackRate=v.playbackRate
+   const hasDur=Number.isFinite(el.duration)&&el.duration>0
+   if(hasDur&&v.currentTime>=el.duration-.02){
+     if(!el.paused)el.pause()
+     continue
+   }
+   const drift=Math.abs(el.currentTime-v.currentTime)
+   if(el.readyState>=1&&(forceSeek||drift>0.12)){
+     el.currentTime=hasDur?Math.min(v.currentTime,el.duration):v.currentTime
+   }
+   if(active){
+     if(el.paused)el.play().catch(()=>{})
+   }else if(!el.paused){
+     el.pause()
+   }
+ }
+}
+function playFile(src,trackList){
+ const v=$('movie')
+ clearAudioEls()
+ if(!directAudio){
+   v.muted=false
+   for(const tr of trackList){
+     if(!tr.src)continue
+     const el=new Audio()
+     el.preload='auto'
+     el.onloadedmetadata=()=>{
+       if(!playing)return
+       el.volume=v.volume
+       el.muted=v.muted||muted.includes(tr.index)
+       el.playbackRate=v.playbackRate
+       if(v.currentTime>0&&Number.isFinite(el.duration))el.currentTime=Math.min(v.currentTime,el.duration)
+       if(!v.paused&&!v.seeking&&!v.ended&&!document.hidden)el.play().catch(()=>{})
+     }
+     el.src='https://preview.astra.invalid/'+tr.src+'?v='+Date.now()
+     audioEls.set(tr.index,el)
+   }
+ }
  v.onloadedmetadata=()=>{
    if(!edit.duration&&Number.isFinite(v.duration))setDuration(v.duration,playing.edit)
-   if(position>0)v.currentTime=Math.min(position,v.duration)
-   if(resume)v.play().catch(()=>{})
+   applyAudioLevels()
  }
  v.onerror=()=>{if(playing)$('info').textContent=t('openVideoError')}
  v.src=src
 }
 function resetMovie(){
  const v=$('movie')
+ clearAudioEls()
  v.onloadedmetadata=v.onerror=null
- v.pause();v.removeAttribute('src');v.load()
+ v.pause();v.muted=false;v.removeAttribute('src');v.load()
 }
 function prepareMix(){
- const v=$('movie')
- if(v.readyState){position=v.currentTime;resume=!v.paused}
  resetMovie()
  $('mixHint').textContent=t('preparingAudio')
  $('export').disabled=true
  edit.loading=true;paintEdit()
  for(const input of $('tracks').querySelectorAll('input'))input.disabled=true
  playerId=++serial
- send('preview',{name:playing.name,id:playerId,muted})
+ send('preview',{name:playing.name,id:playerId})
 }
 function paintTracks(){
  $('tracks').replaceChildren()
@@ -595,7 +706,9 @@ function paintTracks(){
    input.onchange=()=>{
      muted=input.checked?muted.filter(n=>n!==index):[...muted,index]
      $('editStatus').textContent=''
-     prepareMix()
+     $('mixHint').textContent=trackStatus()
+     applyAudioLevels()
+     paintAudioLanes()
    }
    const label=document.createElement('span')
    label.textContent=name
@@ -630,12 +743,14 @@ function receive(r){
  }
  if(r.error){$('mixHint').textContent=r.error;edit.loading=false;paintEdit();return}
  tracks=r.tracks
+ directAudio=!!r.direct
  muted=muted.filter(index=>tracks.some(t=>t.index===index))
  edit.loading=false;paintEdit()
  $('mixHint').textContent=trackStatus()
  paintTracks()
  $('export').disabled=false
- playFile('https://preview.astra.invalid/'+r.src+'?v='+Date.now())
+ const videoSrc=directAudio?url(playing):'https://preview.astra.invalid/'+r.src+'?v='+Date.now()
+ playFile(videoSrc,tracks)
 }
 $('export').onclick=()=>{
  exporting=true
@@ -643,7 +758,7 @@ $('export').onclick=()=>{
  $('export').textContent=t('exporting')
  paintTracks();paintEdit()
  const segments=hasCuts()?keptRanges():null
- send('export',{name:playing.name,id:playerId,segments})
+ send('export',{name:playing.name,id:playerId,muted,segments,audioCuts:edit.audioCuts})
 }
 function closePlayer(){
  if(!$('player').open)return
@@ -674,7 +789,7 @@ $('save').onclick=()=>send(state.active?'save':'start')
 $('record').onclick=()=>send('rec_toggle')
 $('langRu').onclick=()=>send('lang',{lang:'ru'})
 $('langEn').onclick=()=>send('lang',{lang:'en'})
-document.onvisibilitychange=()=>{if(!document.hidden)next();else $('movie').pause()}
+document.onvisibilitychange=()=>{if(!document.hidden)next();else{$('movie').pause();syncAudio(false)}}
 function page(settings){
  $('library').hidden=settings;$('prefs').hidden=!settings
  $('home').classList.toggle('on',!settings)
@@ -701,6 +816,7 @@ function populate(c){
  }
  pickedApps=[...(c.audio_apps||[])]
  $('appQuery').value=''
+ $('clips_dir').value=c.clips_dir||''
  $('audioMode').value=c.selected_only?'selected':c.audio===false?'off':c.auto_tracks!==false && c.container==='mkv'?'auto':'system'
  showPicker()
  estimate()
@@ -805,6 +921,7 @@ $('options').onsubmit=e=>{
  const el=$(key)
  config[key]=typeof v==='boolean'?el.checked:typeof v==='number'?+el.value:el.value
  }
+ config.clips_dir=$('clips_dir').value.trim()
  if(config.key===config.rec_key&&config.key_combo===config.rec_key_combo){
    $('recShortcutStatus').textContent=t('hotkeyConflict')
    $('recShortcutStatus').scrollIntoView({block:'nearest'})
@@ -813,6 +930,8 @@ $('options').onsubmit=e=>{
  }
  send('config',{config});page(false)
 }
+$('browseFolder').onclick=()=>send('pick_folder')
+$('resetFolder').onclick=()=>{$('clips_dir').value=''}
 $('settings').onclick=()=>page(true)
 document.querySelectorAll('[data-section]').forEach(button=>{
  button.onclick=()=>$(button.dataset.section).scrollIntoView({block:'start'})
@@ -822,13 +941,203 @@ $('home').onclick=$('back').onclick=()=>page(false)
 
 const movie=$('movie')
 const minSegment=.1
-const edit={duration:0,start:0,end:0,cuts:[],undo:[],selection:null,loading:false}
+const edit={duration:0,start:0,end:0,cuts:[],audioCuts:{},target:'video',undo:[],selection:null,loading:false,zoom:1}
+let activeDrag=null,pendingSeek=null,seekRaf=0,rulerKey='',audioLanesKey=''
 const formatPosition=seconds=>{
  const cs=Math.floor(Math.max(0,seconds)*100+1e-6)
  return Math.floor(cs/6000)+':'+String(Math.floor(cs/100)%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0')
 }
+function stopActiveDrag(){
+ if(activeDrag){activeDrag.cleanup();activeDrag=null}
+}
+function startDrag(e,move,end,isMove=false){
+ if(e.button!==0)return
+ e.preventDefault()
+ e.stopPropagation()
+ stopActiveDrag()
+ document.body.classList.add('draggingTimeline')
+ if(isMove)document.body.classList.add('draggingMove')
+ const vp=$('timelineViewport')
+ let lastX=e.clientX,lastY=e.clientY,scrollRaf=0
+ function autoScroll(){
+   scrollRaf=0
+   if(!activeDrag||edit.zoom<=1)return
+   const r=vp.getBoundingClientRect()
+   const edge=28
+   let delta=0
+   if(lastX<r.left+edge)delta=-Math.ceil((r.left+edge-lastX)*0.65)
+   else if(lastX>r.right-edge)delta=Math.ceil((lastX-(r.right-edge))*0.65)
+   if(delta!==0){
+     const prev=vp.scrollLeft
+     vp.scrollLeft+=delta
+     if(vp.scrollLeft!==prev){
+       move(lastX,lastY)
+       scrollRaf=requestAnimationFrame(autoScroll)
+     }
+   }
+ }
+ function onMove(ev){
+   lastX=ev.clientX;lastY=ev.clientY
+   move(lastX,lastY)
+   if(edit.zoom>1&&!scrollRaf){
+     const r=vp.getBoundingClientRect()
+     if(lastX<r.left+28||lastX>r.right-28)scrollRaf=requestAnimationFrame(autoScroll)
+   }
+ }
+ function finish(){
+   if(scrollRaf){cancelAnimationFrame(scrollRaf);scrollRaf=0}
+   window.removeEventListener('pointermove',onMove,true)
+   window.removeEventListener('pointerup',finish,true)
+   window.removeEventListener('pointercancel',finish,true)
+   document.body.classList.remove('draggingTimeline','draggingMove')
+   activeDrag=null
+   flushSeek()
+   if(end)end()
+ }
+ activeDrag={cleanup:finish}
+ window.addEventListener('pointermove',onMove,true)
+ window.addEventListener('pointerup',finish,true)
+ window.addEventListener('pointercancel',finish,true)
+ move(lastX,lastY)
+}
+function scheduleSeek(sec){
+ movie.pause()
+ pendingSeek=clamp(sec,0,edit.duration||0)
+ paintPosition(pendingSeek)
+ if(!seekRaf)seekRaf=requestAnimationFrame(()=>{
+   seekRaf=0
+   if(pendingSeek!==null&&movie.readyState){
+     movie.currentTime=pendingSeek
+     pendingSeek=null
+   }
+ })
+}
+function flushSeek(){
+ if(seekRaf){cancelAnimationFrame(seekRaf);seekRaf=0}
+ if(pendingSeek!==null&&movie.readyState){
+   movie.currentTime=pendingSeek
+   pendingSeek=null
+ }
+}
+function clientToTime(clientX){
+ const rect=$('timelineInner').getBoundingClientRect()
+ if(rect.width<=0||!edit.duration)return 0
+ return clamp((clientX-rect.left)/rect.width,0,1)*edit.duration
+}
+function setZoom(nextZoom,anchorClientX){
+ const vp=$('timelineViewport')
+ const z=clamp(Math.round(nextZoom*10)/10,1,40)
+ const vpRect=vp.getBoundingClientRect()
+ const innerRect=$('timelineInner').getBoundingClientRect()
+ const anchorPx=anchorClientX!==undefined?clamp(anchorClientX-vpRect.left,0,vpRect.width):vpRect.width*0.5
+ const anchorTime=innerRect.width>0&&edit.duration>0
+   ?clamp((anchorClientX!==undefined?anchorClientX:vpRect.left+anchorPx)-innerRect.left,0,innerRect.width)/innerRect.width
+   :Math.min(movie.currentTime,edit.duration||1)/(edit.duration||1)
+ edit.zoom=z
+ $('timelineCanvas').style.width=z*100+'%'
+ $('zoomLevel').textContent=z>=10?Math.round(z)+'×':z.toFixed(1).replace(/\.0$/,'')+'×'
+ $('zoomOut').disabled=!edit.duration||z<=1
+ $('zoomIn').disabled=!edit.duration||z>=40
+ $('zoomFit').disabled=!edit.duration||z<=1
+ rulerKey=''
+ paintRuler()
+ if(z<=1){
+   vp.scrollLeft=0
+ }else{
+   const newInnerWidth=Math.max(1,$('timelineCanvas').clientWidth-24)
+   vp.scrollLeft=Math.max(0,anchorTime*newInnerWidth+12-anchorPx)
+ }
+ paintSelectionBox()
+ paintPosition()
+}
+function formatTick(sec){
+ const s=Math.round(sec)
+ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+}
+function paintRuler(){
+ const ruler=$('timeRuler')
+ const duration=edit.duration||0
+ if(!duration){ruler.replaceChildren();rulerKey='';return}
+ const pxWidth=Math.max(200,$('timelineInner').clientWidth||$('timelineViewport').clientWidth||600)
+ const nextKey=duration.toFixed(2)+':'+Math.round(pxWidth)
+ if(nextKey===rulerKey)return
+ rulerKey=nextKey
+ const steps=[0.5,1,2,5,10,15,30,60,120,300,600]
+ const targetPx=78
+ const major=steps.find(s=>(s/duration)*pxWidth>=targetPx)||600
+ const minor=major>=10?major/5:major/2
+ const frag=document.createDocumentFragment()
+ const count=Math.floor(duration/minor+1e-6)
+ for(let i=0;i<=count;i++){
+   const tSec=Math.round(i*minor*1000)/1000
+   if(tSec>duration)break
+   const isMajor=Math.abs((tSec/major)-Math.round(tSec/major))<1e-3
+   const tick=document.createElement('div')
+   tick.className='rulerTick'+(isMajor?' major':'')
+   tick.style.left=100*tSec/duration+'%'
+   if(isMajor){
+     const label=document.createElement('span')
+     label.textContent=major<1?formatPosition(tSec):formatTick(tSec)
+     tick.append(label)
+   }
+   frag.append(tick)
+ }
+ ruler.replaceChildren(frag)
+}
+function normalizeRanges(list){
+ const sorted=(list||[]).filter(([a,b])=>Number.isFinite(a)&&Number.isFinite(b)&&b-a>=0.01).sort((x,y)=>x[0]-y[0])
+ const out=[]
+ for(const [a,b] of sorted){
+   const last=out.at(-1)
+   if(last&&a<=last[1]+1e-6)last[1]=Math.max(last[1],b)
+   else out.push([a,b])
+ }
+ return out
+}
+function cloneAudioCuts(obj){
+ const out={}
+ for(const [k,list] of Object.entries(obj||{})){
+   const norm=normalizeRanges(list)
+   if(norm.length)out[k]=norm
+ }
+ return out
+}
+function hasAudioCuts(){
+ return Object.values(edit.audioCuts).some(list=>list?.length>0)
+}
+function keptTrackRanges(index){
+ const duration=edit.duration
+ const cuts=normalizeRanges(edit.audioCuts[index]||[])
+ let cursor=0
+ const ranges=[]
+ for(const [a,b] of cuts){
+   if(b<=cursor||a>=duration)continue
+   if(a>cursor)ranges.push([cursor,a])
+   cursor=Math.max(cursor,b)
+ }
+ if(cursor<duration)ranges.push([cursor,duration])
+ return ranges.filter(([a,b])=>b-a>=0.01)
+}
+function subtractRange(cuts,[ra,rb]){
+ const out=[]
+ for(const [a,b] of normalizeRanges(cuts)){
+   if(b<=ra||a>=rb)out.push([a,b])
+   else{
+     if(ra-a>=0.01)out.push([a,ra])
+     if(b-rb>=0.01)out.push([rb,b])
+   }
+ }
+ return out
+}
 function resetEditor(){
- Object.assign(edit,{duration:0,start:0,end:0,cuts:[],selection:null,undo:[],loading:false})
+ stopActiveDrag()
+ pendingSeek=null
+ audioLanesKey=''
+ rulerKey=''
+ Object.assign(edit,{duration:0,start:0,end:0,cuts:[],audioCuts:{},target:'video',selection:null,undo:[],loading:false,zoom:1})
+ $('timelineCanvas').style.width='100%'
+ $('timelineViewport').scrollLeft=0
+ $('zoomLevel').textContent='1×'
  $('editPreview').checked=true
  $('editStatus').textContent=''
  $('editHint').textContent=''
@@ -840,11 +1149,16 @@ function setDuration(seconds,saved){
  edit.start=Math.max(0,Math.min(saved?.start??0,seconds-minSegment))
  edit.end=Math.min(seconds,Math.max(edit.start+minSegment,saved?.end??seconds))
  edit.cuts=saved?.cuts||[]
- if(!keptRanges().length)restore([0,seconds,[]])
+ edit.audioCuts=cloneAudioCuts(saved?.audio_cuts)
+ if(!keptRanges().length)restore([0,seconds,[],edit.audioCuts])
+ rulerKey='';audioLanesKey=''
  paintEdit()
+ setZoom(1)
 }
-function snapshotEdit(){ return [edit.start,edit.end,edit.cuts] }
-function restore([start,end,cuts]){ Object.assign(edit,{start,end,cuts,selection:null}) }
+function snapshotEdit(){ return [edit.start,edit.end,edit.cuts.map(r=>[...r]),cloneAudioCuts(edit.audioCuts)] }
+function restore([start,end,cuts,audioCuts]){
+ Object.assign(edit,{start,end,cuts,audioCuts:cloneAudioCuts(audioCuts),selection:null})
+}
 function keptRanges(){
  let cursor=edit.start
  const ranges=[]
@@ -859,40 +1173,154 @@ function keptRanges(){
 function hasCuts(){
  return edit.start>0||edit.end<edit.duration||edit.cuts.length>0
 }
+function hasAnyEdits(){
+ return hasCuts()||hasAudioCuts()
+}
 function commit(before){
  if(JSON.stringify(before)!==JSON.stringify(snapshotEdit())){
   edit.undo.push(before)
   $('editStatus').textContent=''
  }
+ applyAudioLevels()
  paintEdit()
 }
 const handles={
  startHandle:['start',false],endHandle:['end',false],
  cutStartHandle:[0,true],cutEndHandle:[1,true]
 }
+function selectTarget(target){
+ if(edit.selection)return
+ edit.target=target
+ if(target==='video'){
+   $('editHint').textContent=''
+ }else{
+   const tr=tracks.find(x=>x.index===target)
+   if(tr)$('editHint').textContent=t('audioLaneHint',{name:tr.name})
+ }
+ paintEdit()
+}
+function paintAudioLanes(){
+ const lanesHost=$('audioLanes')
+ const labelsHost=$('audioLabels')
+ const duration=edit.duration||1
+ const nextKey=JSON.stringify([tracks.map(x=>[x.index,x.name]),edit.audioCuts,edit.target,muted,duration])
+ if(nextKey===audioLanesKey)return
+ audioLanesKey=nextKey
+ lanesHost.replaceChildren()
+ labelsHost.replaceChildren()
+ if(!tracks.length||!edit.duration)return
+ for(const tr of tracks){
+   const isMuted=muted.includes(tr.index)
+   const isActive=edit.target===tr.index
+   const label=document.createElement('button')
+   label.type='button'
+   label.className='laneLabel'+(isActive?' active':'')+(isMuted?' muted':'')
+   label.textContent=tr.name
+   label.title=tr.name
+   label.onclick=()=>selectTarget(tr.index)
+   labelsHost.append(label)
+
+   const lane=document.createElement('div')
+   lane.className='audioLane'+(isMuted?' muted':'')
+   lane.dataset.track=String(tr.index)
+   const inner=document.createElement('div')
+   inner.className='laneTrack'
+   const segs=document.createElement('div')
+   segs.className='audioSegments'
+   for(const [a,b] of keptTrackRanges(tr.index)){
+     const block=document.createElement('div')
+     block.style.left=100*a/duration+'%'
+     block.style.width=100*(b-a)/duration+'%'
+     segs.append(block)
+   }
+   inner.append(segs)
+   lane.append(inner)
+
+   lane.onpointerdown=e=>{
+     if(e.button!==0||edit.loading||exporting)return
+     if(!edit.selection&&edit.target!==tr.index){edit.target=tr.index;paintEdit()}
+     startDrag(e,cx=>scheduleSeek(clientToTime(cx)))
+   }
+   lane.oncontextmenu=e=>{
+     e.preventDefault()
+     if(edit.loading||exporting)return
+     openMenu(e.clientX,e.clientY,clientToTime(e.clientX),tr.index)
+   }
+   lanesHost.append(lane)
+ }
+}
+function selectionBoundsPx(target){
+ const innerRect=$('timelineInner').getBoundingClientRect()
+ const el=target==='video'?$('timeline'):$('audioLanes').querySelector('[data-track="'+target+'"]')
+ if(!el||!innerRect.width)return null
+ const r=el.getBoundingClientRect()
+ return {top:r.top-innerRect.top,height:r.height}
+}
+function paintSelectionBox(){
+ const selecting=!!edit.selection&&edit.duration>0
+ const box=$('cutSelection'),hStart=$('cutStartHandle'),hEnd=$('cutEndHandle')
+ box.hidden=hStart.hidden=hEnd.hidden=!selecting
+ if(!selecting)return
+ const duration=edit.duration||1
+ const {target,mode,range:[a,b]}=edit.selection
+ const keepMode=mode==='keep'||mode==='add'
+ const pos=selectionBoundsPx(target)
+ if(!pos)return
+ const pad=target==='video'?4:2
+ const top=pos.top+pad
+ const height=Math.max(16,pos.height-pad*2)
+ box.style.top=top+'px'
+ box.style.height=height+'px'
+ box.style.left=100*a/duration+'%'
+ box.style.width=Math.max(0.15,100*(b-a)/duration)+'%'
+ box.classList.toggle('keepMode',keepMode)
+ $('cutBadge').textContent=formatPosition(a)+' – '+formatPosition(b)+' ('+formatPosition(b-a)+')'
+ for(const [el,val] of [[hStart,a],[hEnd,b]]){
+   el.style.top=top+'px'
+   el.style.height=height+'px'
+   el.style.minHeight=height+'px'
+   el.style.left=100*val/duration+'%'
+   el.classList.toggle('keepMode',keepMode)
+   el.setAttribute('aria-valuemin','0')
+   el.setAttribute('aria-valuemax',String(duration))
+   el.setAttribute('aria-valuenow',String(val))
+   el.setAttribute('aria-valuetext',formatPosition(val))
+   el.title=el.getAttribute('aria-label')+' · '+formatPosition(val)
+ }
+}
 function paintEdit(){
  const duration=edit.duration||1
  const inactive=!edit.duration||edit.duration<minSegment||edit.loading||exporting
  const selecting=!!edit.selection
- $('scrub').max=duration
- $('scrub').disabled=inactive
+ const keepMode=selecting&&(edit.selection.mode==='keep'||edit.selection.mode==='add')
+ paintAudioLanes()
+ paintRuler()
+ $('videoLaneLabel').classList.toggle('active',edit.target==='video')
+ $('videoLaneLabel').disabled=inactive||selecting
+ $('videoLaneLabel').onclick=()=>selectTarget('video')
+ $('zoomOut').disabled=inactive||edit.zoom<=1
+ $('zoomIn').disabled=inactive||edit.zoom>=40
+ $('zoomFit').disabled=inactive||edit.zoom<=1
  $('beginCut').hidden=selecting
  $('beginCut').disabled=inactive
  $('applyCut').hidden=$('cancelCut').hidden=!selecting
  $('applyCut').disabled=inactive
+ $('applyCut').textContent=t(edit.selection?.mode==='add'?'confirmAddKeep':keepMode?'confirmKeep':'confirmCut')
  $('undoEdit').disabled=inactive||!edit.undo.length
- $('resetEdit').disabled=inactive||!hasCuts()
+ $('resetEdit').disabled=inactive||!hasAnyEdits()
  $('editPreview').disabled=inactive
  $('saveEdits').disabled=inactive||selecting||!keptRanges().length
  $('export').disabled=inactive||selecting
  $('editEnd').textContent=formatPosition(edit.duration)
  const durationAfter=keptRanges().reduce((sum,[a,b])=>sum+b-a,0)
  $('editDuration').textContent=hasCuts()?t('durationAfter',{time:formatPosition(durationAfter)}):''
- for(const [id,[key,isCut]] of Object.entries(handles)){
+
+ for(const id of ['startHandle','endHandle']){
+  const [key]=handles[id]
   const button=$(id)
-  const value=isCut?(edit.selection?.[key]??0):edit[key]
-  button.hidden=!edit.duration||(isCut&&!selecting)
-  button.disabled=inactive||(selecting&&!isCut)
+  const value=edit[key]
+  button.hidden=!edit.duration
+  button.disabled=inactive||selecting
   button.style.left=100*value/duration+'%'
   button.setAttribute('aria-valuemin','0')
   button.setAttribute('aria-valuemax',String(duration))
@@ -900,12 +1328,7 @@ function paintEdit(){
   button.setAttribute('aria-valuetext',formatPosition(value))
   button.title=button.getAttribute('aria-label')+' · '+formatPosition(value)
  }
- $('cutSelection').hidden=!selecting
- if(selecting){
-  const [a,b]=edit.selection
-  $('cutSelection').style.left=100*a/duration+'%'
-  $('cutSelection').style.width=100*(b-a)/duration+'%'
- }
+ paintSelectionBox()
  const blocks=keptRanges().map(([a,b])=>{
   const block=document.createElement('div')
   block.style.left=100*a/duration+'%'
@@ -915,28 +1338,39 @@ function paintEdit(){
  $('editSegments').replaceChildren(...blocks)
  paintPosition()
 }
-function paintPosition(){
- $('scrub').value=Math.min(movie.currentTime,edit.duration)
- $('editPosition').textContent=formatPosition(movie.currentTime)
+function paintPosition(override){
+ const duration=edit.duration||1
+ const raw=override!==undefined?override:movie.currentTime
+ const cur=clamp(Number.isFinite(raw)?raw:0,0,duration)
+ $('editPosition').textContent=formatPosition(cur)
+ const ph=$('playhead')
+ ph.style.left=100*cur/duration+'%'
+ ph.hidden=!edit.duration
+ ph.setAttribute('aria-valuemin','0')
+ ph.setAttribute('aria-valuemax',String(duration))
+ ph.setAttribute('aria-valuenow',String(cur))
+ ph.setAttribute('aria-valuetext',formatPosition(cur))
 }
 const clamp=(t,lo,hi)=>Math.min(Math.max(t,lo),hi)
 function seekTo(t){
  movie.pause()
- if(movie.readyState)movie.currentTime=t
+ pendingSeek=null
+ const target=clamp(t,0,edit.duration||0)
+ if(movie.readyState)movie.currentTime=target
+ paintPosition(target)
 }
 function moveHandle(key,isCut,t){
  t=Math.round(t*1000)/1000
  if(isCut){
-  const [a,b]=edit.selection
-  edit.selection[key]=key===0?clamp(t,edit.start,b-minSegment):clamp(t,a+minSegment,edit.end)
-  return edit.selection[key]
+  const isVideo=edit.selection.target==='video'
+  const loBound=isVideo?edit.start:0
+  const hiBound=isVideo?edit.end:edit.duration
+  const [a,b]=edit.selection.range
+  edit.selection.range[key]=key===0?clamp(t,loBound,b-minSegment):clamp(t,a+minSegment,hiBound)
+  return edit.selection.range[key]
  }
  edit[key]=key==='start'?clamp(t,0,edit.end-minSegment):clamp(t,edit.start+minSegment,edit.duration)
  return edit[key]
-}
-function pointerTime(clientX){
- const rect=$('timelineTrack').getBoundingClientRect()
- return clamp((clientX-rect.left)/rect.width,0,1)*edit.duration
 }
 function finishTrim(before){
  if(!keptRanges().length){
@@ -950,40 +1384,23 @@ function finishTrim(before){
 }
 for(const [id,[key,isCut]] of Object.entries(handles)){
  const handle=$(id)
- let drag=null
  handle.onpointerdown=e=>{
-  if(e.button!==0||handle.disabled)return
-  e.preventDefault()
+  if(handle.disabled)return
   handle.focus({preventScroll:true})
-  movie.pause()
-  const trackWidth=$('timelineTrack').getBoundingClientRect().width
-  const value=isCut?edit.selection[key]:edit[key]
-  drag={pointer:e.pointerId,x:e.clientX,scale:edit.duration/trackWidth,value,before:snapshotEdit(),cut:edit.selection?.slice()}
-  handle.setPointerCapture(e.pointerId)
- }
- handle.onpointermove=e=>{
-  if(drag?.pointer!==e.pointerId)return
-  seekTo(moveHandle(key,isCut,drag.value+(e.clientX-drag.x)*drag.scale))
-  paintEdit()
- }
- handle.onpointerup=e=>{
-  if(drag?.pointer!==e.pointerId)return
-  const {before}=drag
-  drag=null
-  if(!isCut)finishTrim(before)
- }
- handle.onlostpointercapture=()=>{
-  if(!drag)return
-  if(isCut)edit.selection=drag.cut
-  else restore(drag.before)
-  drag=null
-  paintEdit()
+  const before=snapshotEdit()
+  startDrag(e,cx=>{
+    const sec=moveHandle(key,isCut,clientToTime(cx))
+    scheduleSeek(sec)
+    paintEdit()
+  },()=>{
+    if(!isCut)finishTrim(before)
+  })
  }
  handle.onkeydown=e=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
   e.preventDefault()
   const before=snapshotEdit()
-  const value=isCut?edit.selection[key]:edit[key]
+  const value=isCut?edit.selection.range[key]:edit[key]
   const step=e.shiftKey?1:.1
   const target={ArrowLeft:value-step,ArrowRight:value+step,Home:0,End:edit.duration}[e.key]
   seekTo(moveHandle(key,isCut,target))
@@ -991,13 +1408,115 @@ for(const [id,[key,isCut]] of Object.entries(handles)){
   else finishTrim(before)
  }
 }
-function beginCut(t){
- const width=Math.min(1,(edit.end-edit.start)/2)
+$('cutSelection').onpointerdown=e=>{
+ if(!edit.selection||edit.loading||exporting)return
+ const startX=e.clientX
+ const [a0,b0]=edit.selection.range
+ const span=b0-a0
+ const isVideo=edit.selection.target==='video'
+ const loBound=isVideo?edit.start:0
+ const hiBound=isVideo?edit.end:edit.duration
+ const rect=$('timelineInner').getBoundingClientRect()
+ if(rect.width<=0)return
+ const scale=edit.duration/rect.width
+ startDrag(e,cx=>{
+   const delta=(cx-startX)*scale
+   const na=Math.round(clamp(a0+delta,loBound,hiBound-span)*1000)/1000
+   edit.selection.range=[na,na+span]
+   scheduleSeek(na)
+   paintSelectionBox()
+ },null,true)
+}
+$('cutSelection').oncontextmenu=e=>{
+ e.preventDefault()
+ if(!edit.selection)return
+ openMenu(e.clientX,e.clientY,clientToTime(e.clientX),edit.selection.target)
+}
+$('timeRuler').onpointerdown=e=>{
+ if(edit.loading||exporting)return
+ startDrag(e,cx=>scheduleSeek(clientToTime(cx)))
+}
+$('playhead').onpointerdown=e=>{
+ if(edit.loading||exporting)return
+ $('playhead').focus({preventScroll:true})
+ startDrag(e,cx=>scheduleSeek(clientToTime(cx)))
+}
+$('playhead').onkeydown=e=>{
+ if(e.key==='ContextMenu'||(e.key==='F10'&&e.shiftKey)){
+   e.preventDefault()
+   const r=$('playhead').getBoundingClientRect()
+   openMenu(r.left,r.bottom,movie.currentTime,edit.target)
+   return
+ }
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+ e.preventDefault()
+ const step=e.shiftKey?1:.1
+ const target={ArrowLeft:movie.currentTime-step,ArrowRight:movie.currentTime+step,Home:0,End:edit.duration}[e.key]
+ seekTo(target)
+}
+$('timeline').onpointerdown=e=>{
+ if(edit.loading||exporting||e.target.closest('.trimHandle'))return
+ if(!edit.selection&&edit.target!=='video'){edit.target='video';paintEdit()}
+ startDrag(e,cx=>scheduleSeek(clientToTime(cx)))
+}
+$('timelineViewport').addEventListener('wheel',e=>{
+ if(!edit.duration)return
+ if(e.ctrlKey){
+   e.preventDefault()
+   const factor=e.deltaY<0?1.35:1/1.35
+   setZoom(edit.zoom*factor,e.clientX)
+ }else if(edit.zoom>1&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){
+   e.preventDefault()
+   $('timelineViewport').scrollLeft+=e.deltaY
+ }
+},{passive:false})
+$('timelineViewport').addEventListener('pointerdown',e=>{
+ if(e.button!==1||edit.zoom<=1)return
+ e.preventDefault()
+ const vp=$('timelineViewport')
+ const startX=e.clientX,startScroll=vp.scrollLeft
+ const onMove=ev=>{vp.scrollLeft=startScroll-(ev.clientX-startX)}
+ const onUp=()=>{
+   window.removeEventListener('pointermove',onMove,true)
+   window.removeEventListener('pointerup',onUp,true)
+ }
+ window.addEventListener('pointermove',onMove,true)
+ window.addEventListener('pointerup',onUp,true)
+})
+$('zoomIn').onclick=()=>setZoom(edit.zoom*1.5)
+$('zoomOut').onclick=()=>setZoom(edit.zoom/1.5)
+$('zoomFit').onclick=()=>setZoom(1)
+window.addEventListener('resize',()=>{if(playing&&edit.duration){rulerKey='';paintRuler();paintSelectionBox()}})
+window.addEventListener('keydown',e=>{
+ if(!playing||!$('player').open)return
+ const tag=document.activeElement?.tagName
+ if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return
+ if(e.ctrlKey&&(e.key==='='||e.key==='+')){e.preventDefault();setZoom(edit.zoom*1.5)}
+ else if(e.ctrlKey&&e.key==='-'){e.preventDefault();setZoom(edit.zoom/1.5)}
+ else if(e.ctrlKey&&e.key==='0'){e.preventDefault();setZoom(1)}
+ else if(e.ctrlKey&&e.key.toLowerCase()==='z'&&edit.undo.length&&!edit.loading&&!exporting){e.preventDefault();$('undoEdit').click()}
+ else if(e.key===' '&&tag!=='BUTTON'){
+   e.preventDefault()
+   if(movie.paused)movie.play().catch(()=>{})
+   else movie.pause()
+ }else if(e.key==='Enter'&&edit.selection&&tag!=='BUTTON'){
+   e.preventDefault()
+   $('applyCut').click()
+ }
+})
+function beginCut(sec,target='video',mode='cut'){
+ if(!edit.duration||edit.duration<minSegment)return
+ const isVideo=target==='video'
+ const loBound=isVideo?edit.start:0
+ const hiBound=isVideo?edit.end:edit.duration
+ const visibleSpan=edit.duration/edit.zoom
+ const width=clamp(visibleSpan*0.12,minSegment,Math.min(30,hiBound-loBound))
  if(width<minSegment)return
- const a=clamp(t-width/2,edit.start,edit.end-width)
- edit.selection=[a,a+width]
- seekTo(t)
- $('editHint').textContent=t('cutHint')
+ const a=clamp(sec-width/2,loBound,hiBound-width)
+ edit.target=target
+ edit.selection={target,mode,range:[Math.round(a*1000)/1000,Math.round((a+width)*1000)/1000]}
+ seekTo(sec)
+ $('editHint').textContent=t(mode==='add'?'addKeepHint':mode==='keep'?'keepHint':'cutHint')
  paintEdit()
  $('cutStartHandle').focus({preventScroll:true})
 }
@@ -1006,63 +1525,123 @@ function cancelCut(){
  $('editHint').textContent=''
  paintEdit()
 }
-$('beginCut').onclick=()=>beginCut(movie.currentTime)
+$('beginCut').onclick=()=>beginCut(movie.currentTime,edit.target,'cut')
 $('cancelCut').onclick=cancelCut
 $('applyCut').onclick=()=>{
  if(!edit.selection)return
  const before=snapshotEdit()
- const cuts=[...edit.cuts,edit.selection].sort((a,b)=>a[0]-b[0])
- edit.cuts=[]
- for(const [a,b] of cuts){
-  const last=edit.cuts.at(-1)
-  if(last&&a<=last[1])last[1]=Math.max(last[1],b)
-  else edit.cuts.push([a,b])
- }
- if(!keptRanges().length||edit.cuts.length>31){
-  edit.cuts=before[2]
-  $('editHint').textContent=t('cutLimitHint')
-  return
+ const {target,mode,range}=edit.selection
+ if(target==='video'){
+   const cuts=[...edit.cuts,range].sort((a,b)=>a[0]-b[0])
+   edit.cuts=[]
+   for(const [a,b] of cuts){
+    const last=edit.cuts.at(-1)
+    if(last&&a<=last[1])last[1]=Math.max(last[1],b)
+    else edit.cuts.push([a,b])
+   }
+   if(!keptRanges().length||edit.cuts.length>31){
+    edit.cuts=before[2]
+    $('editHint').textContent=t('cutLimitHint')
+    return
+   }
+ }else{
+   let next
+   if(mode==='keep'){
+     next=[]
+     if(range[0]>0.01)next.push([0,range[0]])
+     if(range[1]<edit.duration-0.01)next.push([range[1],edit.duration])
+   }else if(mode==='add'){
+     next=subtractRange(edit.audioCuts[target]||[],range)
+   }else{
+     next=normalizeRanges([...(edit.audioCuts[target]||[]),range])
+   }
+   if(next.length>32){
+     $('editHint').textContent=t('audioCutLimitHint')
+     return
+   }
+   if(next.length)edit.audioCuts[target]=next
+   else delete edit.audioCuts[target]
  }
  cancelCut()
  commit(before)
 }
-let menuTime=0
+let menuTime=0,menuTarget='video'
 function hideMenu(){ $('editMenu').hidden=true }
-function openMenu(x,y,t){
- if($('scrub').disabled)return
- menuTime=t
+function openMenu(x,y,sec,target='video'){
+ if(!edit.duration||edit.loading||exporting)return
+ menuTime=sec
+ menuTarget=target
+ const isAudio=target!=='video'
  const menu=$('editMenu')
+ $('menuKeep').hidden=$('menuRestore').hidden=$('menuResetTrack').hidden=!isAudio
+ const trackCuts=isAudio?(edit.audioCuts[target]||[]):[]
+ $('menuAddKeep').hidden=!isAudio||!trackCuts.length
+ $('menuStart').textContent=t(isAudio?'cutBefore':'trimBefore')
+ $('menuEnd').textContent=t(isAudio?'cutAfter':'trimAfter')
+ $('menuStart').disabled=$('menuEnd').disabled=$('menuKeep').disabled=$('menuAddKeep').disabled=!!edit.selection
+ if(isAudio){
+   const inside=trackCuts.some(([a,b])=>sec>=a&&sec<b)
+   $('menuRestore').disabled=!inside||!!edit.selection
+   $('menuResetTrack').disabled=!trackCuts.length||!!edit.selection
+ }
  menu.hidden=false
  menu.style.left=clamp(x,8,innerWidth-menu.offsetWidth-8)+'px'
  menu.style.top=clamp(y,8,innerHeight-menu.offsetHeight-8)+'px'
- $('menuStart').disabled=$('menuEnd').disabled=!!edit.selection
  $('menuCut').focus({preventScroll:true})
 }
 $('timeline').oncontextmenu=e=>{
  e.preventDefault()
- openMenu(e.clientX,e.clientY,pointerTime(e.clientX))
+ openMenu(e.clientX,e.clientY,clientToTime(e.clientX),'video')
 }
-$('scrub').onkeydown=e=>{
- if(e.key!=='ContextMenu'&&!(e.key==='F10'&&e.shiftKey))return
+$('timeRuler').oncontextmenu=e=>{
  e.preventDefault()
- const rect=$('timelineTrack').getBoundingClientRect()
- openMenu(rect.left+rect.width*movie.currentTime/edit.duration,rect.bottom,movie.currentTime)
+ openMenu(e.clientX,e.clientY,clientToTime(e.clientX),edit.target)
 }
 document.addEventListener('pointerdown',e=>{
  if(!$('editMenu').hidden&&!$('editMenu').contains(e.target))hideMenu()
 })
-$('menuCut').onclick=()=>{hideMenu();beginCut(menuTime)}
+$('menuCut').onclick=()=>{hideMenu();beginCut(menuTime,menuTarget,'cut')}
+$('menuKeep').onclick=()=>{hideMenu();beginCut(menuTime,menuTarget,'keep')}
+$('menuAddKeep').onclick=()=>{hideMenu();beginCut(menuTime,menuTarget,'add')}
+$('menuRestore').onclick=()=>{
+ hideMenu()
+ if(menuTarget==='video')return
+ const before=snapshotEdit()
+ const next=(edit.audioCuts[menuTarget]||[]).filter(([a,b])=>!(menuTime>=a&&menuTime<b))
+ if(next.length)edit.audioCuts[menuTarget]=next
+ else delete edit.audioCuts[menuTarget]
+ commit(before)
+}
+$('menuResetTrack').onclick=()=>{
+ hideMenu()
+ if(menuTarget==='video')return
+ const before=snapshotEdit()
+ delete edit.audioCuts[menuTarget]
+ commit(before)
+}
 for(const [id,key] of [['menuStart','start'],['menuEnd','end']]){
  $(id).onclick=()=>{
   hideMenu()
   const before=snapshotEdit()
-  seekTo(moveHandle(key,false,menuTime))
-  finishTrim(before)
+  if(menuTarget==='video'){
+    seekTo(moveHandle(key,false,menuTime))
+    finishTrim(before)
+  }else{
+    const cutRange=key==='start'?[0,menuTime]:[menuTime,edit.duration]
+    const next=normalizeRanges([...(edit.audioCuts[menuTarget]||[]),cutRange])
+    if(next.length>32){
+      $('editHint').textContent=t('audioCutLimitHint')
+      return
+    }
+    if(next.length)edit.audioCuts[menuTarget]=next
+    else delete edit.audioCuts[menuTarget]
+    commit(before)
+  }
  }
 }
 $('saveEdits').onclick=()=>{
  $('editStatus').textContent=t('savingEdits')
- send('save_edit',{name:playing.name,edit:{muted,start:edit.start,end:edit.end,cuts:edit.cuts}})
+ send('save_edit',{name:playing.name,edit:{muted,start:edit.start,end:edit.end,cuts:edit.cuts,audio_cuts:edit.audioCuts}})
 }
 function skipRemoved(){
  if(!playing||movie.paused||!$('editPreview').checked||!hasCuts()||movie.seeking)return
@@ -1076,38 +1655,56 @@ function skipRemoved(){
   movie.currentTime=ranges[0]?.[0]??0
  }
 }
+function followPlayhead(){
+ if(edit.zoom<=1||movie.paused||activeDrag||!edit.duration)return
+ const vp=$('timelineViewport')
+ const innerW=Math.max(1,$('timelineInner').clientWidth)
+ const x=12+(movie.currentTime/edit.duration)*innerW
+ if(x>vp.scrollLeft+vp.clientWidth-36||x<vp.scrollLeft+16){
+   vp.scrollLeft=Math.max(0,x-vp.clientWidth*0.25)
+ }
+}
 let frameCheck=0
 movie.addEventListener('play',()=>{
  skipRemoved()
+ syncAudio(true)
  if(frameCheck||!movie.requestVideoFrameCallback)return
  function watch(){
   frameCheck=0
   skipRemoved()
+  applyAudioLevels()
+  paintPosition()
+  followPlayhead()
   if(!movie.paused&&playing)frameCheck=movie.requestVideoFrameCallback(watch)
  }
  if(!movie.paused)frameCheck=movie.requestVideoFrameCallback(watch)
 })
 movie.addEventListener('pause',()=>{
+ syncAudio(false)
  if(frameCheck){
   movie.cancelVideoFrameCallback(frameCheck)
   frameCheck=0
  }
 })
-movie.addEventListener('timeupdate',()=>{paintPosition();skipRemoved()})
-$('scrub').oninput=()=>{
- const target=Number($('scrub').value)
- movie.pause()
- movie.currentTime=target
-}
+movie.addEventListener('ended',()=>syncAudio(false))
+movie.addEventListener('seeking',()=>syncAudio(false))
+movie.addEventListener('seeked',()=>syncAudio(true))
+movie.addEventListener('waiting',()=>syncAudio(false))
+movie.addEventListener('playing',()=>syncAudio(true))
+movie.addEventListener('ratechange',()=>syncAudio(false))
+movie.addEventListener('volumechange',()=>applyAudioLevels())
+movie.addEventListener('timeupdate',()=>{if(pendingSeek===null)paintPosition();skipRemoved();syncAudio(false);followPlayhead()})
+$('editPreview').onchange=()=>applyAudioLevels()
 $('undoEdit').onclick=()=>{
  restore(edit.undo.pop())
  $('editStatus').textContent=''
  $('editHint').textContent=''
+ applyAudioLevels()
  paintEdit()
 }
 $('resetEdit').onclick=()=>{
  const before=snapshotEdit()
- restore([0,edit.duration,[]])
+ restore([0,edit.duration,[],{}])
  $('editHint').textContent=''
  commit(before)
 }
