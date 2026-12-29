@@ -8,7 +8,7 @@ Switch the interface between Russian and English with the RU / EN toggle in the 
 
 ## First clip
 
-1. Unpack AstraClip-1.1.0.zip (keep the tools folder next to AstraClip.exe), run AstraClip.exe, and accept the Windows prompt. Admin rights are needed so the hotkeys also work in games running as administrator.
+1. Unpack AstraClip-1.2.0.zip (keep the tools folder next to AstraClip.exe), run AstraClip.exe, and accept the Windows prompt. Admin rights are needed so the hotkeys also work in games running as administrator.
 2. Wait until the status shows "Recording". You can minimize the window. By default AstraClip keeps the last 30 seconds in memory.
 3. Press F8 to save a replay clip. A "Clip saved" popup appears and a short sound plays. The file is saved to Videos -> AstraClip and opens from the Clips section.
 
@@ -22,7 +22,7 @@ Press F9 to start recording a video to MKV and press F9 again to stop and save i
 
 - Saving replay clips with F8 continues working while full recording is running.
 - Full recordings appear in Clips with a REC label and open in the same editor for trimming, muting tracks, and exporting to MP4.
-- You can pick another hotkey (F1 to F11) and add Ctrl + Shift under Settings -> Replay. Save and record hotkeys cannot be the same.
+- You can pick another hotkey (F1 to F11), add Ctrl + Shift, and choose a different storage folder under Settings -> Replay. Save and record hotkeys cannot be the same.
 - Settings cannot be changed while a full recording is running or saving. Closing the app waits until the recording is saved.
 - Apps that start playing sound after recording begins, such as Spotify, are picked up on a free separate track inside AstraClip (within the six-track limit, including the microphone).
 - Full recordings are saved as MKV. If MP4 with mixed sound is selected for replay clips, full recordings also use one mixed audio track.
@@ -30,8 +30,10 @@ Press F9 to start recording a video to MKV and press F9 again to stop and save i
 ## Editing and audio
 
 - Trim the start or end: drag the green handles on the timeline, or right-click and pick "Trim to this point" or "Trim after this point".
-- Remove a part from the middle: right-click the timeline and pick "Cut here…", or click "Cut segment". Move the orange handles and click "Confirm cut". You can add more cuts, undo the last step, or reset all edits.
-- Mute Discord, Spotify, music, or your microphone: uncheck the tracks under "Tracks" to the right of the video. They are removed from the preview and the export.
+- Remove a part from the middle: right-click the timeline and pick "Cut here…", or click "Cut segment". Drag the orange handles or move the selection body, then click "Confirm cut" or press Enter. You can add more cuts, undo the last step (Ctrl + Z), or reset all edits.
+- Edit individual audio tracks: use the track lanes right above the video timeline. Right-click a lane to cut a section, keep only a section, add more kept sections on the same track, cut before or after a point, restore a cut section, or reset the track.
+- Zoom and scrub: use the zoom buttons (up to 40x), Ctrl + wheel, or Ctrl + -, Ctrl + +, and Ctrl + 0. Drag the ruler or playhead to scrub, scroll horizontally when zoomed in, or hold the middle mouse button to pan. Press Space to play or pause and Left/Right arrows to nudge the position.
+- Mute Discord, Spotify, music, or your microphone: uncheck the tracks under "Tracks" to the right of the video. They toggle immediately in preview and are left out of the export.
 - Save progress or export: "Save edits" remembers your cuts and muted tracks inside AstraClip without changing the original file. "Export to MP4" saves a separate MP4 next to the original and shows it in Explorer. The Copy button works for MP4 clips; export MKV clips to MP4 first to copy them.
 
 Toggle "Preview cuts" to skip removed parts during playback.
@@ -54,6 +56,22 @@ If you want a ready-to-share file without editing tracks later, choose MP4 with 
 | Recording does not start or stops | AstraClip retries automatically every 12 seconds. Check engine.log in your AstraClip data folder. |
 
 Buffer length goes from 5 seconds to 5 minutes. You can record the primary monitor, a chosen monitor, or all monitors in one frame, at 24 to 120 FPS, original or 720p to 2160p height, and 2 to 80 Mbps. Settings, temporary previews, and engine.log are stored in %LOCALAPPDATA%\AstraClip.
+
+## Changes in 1.2.0
+
+### What's new
+
+- Multi-track MKV recordings open much faster without re-encoding audio for preview, and track toggles apply immediately.
+- Single-track and silent MP4 files open directly without copying, and MP4 export runs in one pass straight into the clips folder.
+- Added editable audio track lanes above the video timeline with cut, keep only, multiple kept sections, cut before or after, restore section, and reset track actions.
+- Added timeline zoom up to 40x, a time ruler, sticky track labels, middle-mouse panning, edge auto-scroll, draggable selection boxes, and editor keyboard shortcuts.
+- Added a Storage folder setting under Settings -> Replay with a folder picker and reset to default.
+
+### Fixes
+
+- Fixed "Cut here…" on long videos where handles overlapped on a tiny 1-second selection. Handles now sit outside selection edges with larger grab areas.
+- Fixed dropped handle drags and jumpy scrubbing on long recordings.
+- Audio track cuts now mute immediately in preview without reloading the video.
 
 ## Changes in 1.1.0
 
